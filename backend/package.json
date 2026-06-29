@@ -1,0 +1,25 @@
+{
+  "name": "transit-pulse-backend",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "fetch-once": "tsx src/fetchOnce.ts",
+    "static:download": "tsx src/static/download.ts",
+    "static:inspect": "tsx src/static/inspect.ts"
+  },
+  "dependencies": {
+    "csv-parse": "^7.0.0",
+    "gtfs-realtime-bindings": "^2.0.0",
+    "node-stream-zip": "^1.15.0",
+    "ws": "^8.21.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.1",
+    "@types/ws": "^8.18.1",
+    "tsx": "^4.22.4",
+    "typescript": "^6.0.3"
+  }
+}

@@ -1,0 +1,22 @@
+# Caddy serves the built SPA and reverse-proxies the WebSocket to the backend.
+# Auto-HTTPS: Caddy fetches & renews a Let's Encrypt cert for $DOMAIN on its own
+# (needs ports 80 + 443 reachable from the internet and DNS pointing here).
+
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode gzip
+
+	# WebSocket: forward /ws (and /ws?...) to the backend container on :8080.
+	# Caddy upgrades the connection automatically — no extra config needed.
+	@ws path /ws /ws/*
+	reverse_proxy @ws backend:8080
+
+	# Everything else: serve the static build, falling back to index.html so the
+	# single-page app handles its own routing.
+	root * /srv
+	try_files {path} /index.html
+	file_server
+}

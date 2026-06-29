@@ -1,0 +1,39 @@
+# Two services:
+#   backend — Node WS server + GTFS poller (internal only, never published)
+#   web     — Caddy: serves the built frontend + TLS + reverse-proxies /ws
+#
+# Config comes from a .env file next to this one (see .env.example).
+# Bring it up with:  docker compose up -d --build
+
+services:
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      TRAFIKLAB_KEY: ${TRAFIKLAB_KEY}
+      TRAFIKLAB_STATIC_KEY: ${TRAFIKLAB_STATIC_KEY}
+    volumes:
+      # The 749 MB static dataset, downloaded once and kept across restarts.
+      - gtfs-data:/app/data
+    expose:
+      - "8080" # visible to the web container only, not the host/internet
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    ports:
+      - "80:80" # needed for the Let's Encrypt HTTP challenge + redirect
+      - "443:443" # the actual site
+    depends_on:
+      - backend
+    volumes:
+      - caddy-data:/data # persists issued TLS certs (don't re-fetch on restart)
+      - caddy-config:/config
+
+volumes:
+  gtfs-data:
+  caddy-data:
+  caddy-config:
