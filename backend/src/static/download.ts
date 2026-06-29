@@ -34,7 +34,10 @@ if (existsSync(ZIP_PATH)) {
     throw new Error(`Download failed: ${res.status} ${res.statusText}`)
   }
   // Stream the response straight to a file — never holds the whole zip in memory.
-  await pipeline(Readable.fromWeb(res.body), createWriteStream(ZIP_PATH))
+  // Cast bridges a known @types/node gap between the fetch body's ReadableStream
+  // and the one Readable.fromWeb expects; they're the same stream at runtime.
+  const body = res.body as import('node:stream/web').ReadableStream<Uint8Array>
+  await pipeline(Readable.fromWeb(body), createWriteStream(ZIP_PATH))
   console.log('Download complete.')
 }
 

@@ -3,6 +3,10 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "Bundler",
+    // We run via tsx and only use tsc for type-checking (never to emit), so allow
+    // the explicit .ts import extensions the source uses. noEmit is required by it.
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,

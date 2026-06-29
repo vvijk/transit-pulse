@@ -24,9 +24,7 @@ jobs:
       - run: npm ci
       - run: npm run build
 
-  # Backend has no build step (it runs under tsx) — for now just verify the
-  # lockfile installs cleanly. Once the pre-existing tsc strictness errors in
-  # download.ts/inspect.ts are fixed, add `npx tsc --noEmit` here as a type gate.
+  # Backend runs under tsx (no build step), so we type-check with tsc --noEmit.
   backend:
     runs-on: ubuntu-latest
     defaults:
@@ -40,3 +38,4 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
+      - run: npm run typecheck
