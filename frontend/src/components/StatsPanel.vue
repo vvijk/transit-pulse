@@ -16,44 +16,57 @@ const statusLabel = computed(() => {
 </script>
 
 <template>
-  <div class="card">
-    <h1>Transit Pulse 🚌</h1>
-    <div class="status">
+  <!-- A single compact pill: brand mark · vehicle count · connection status. -->
+  <div class="pill" title="Transit Pulse — live vehicle tracker">
+    <span class="mark">🚌</span>
+    <span class="count"><strong>{{ count }}</strong> vehicles</span>
+    <span class="sep">·</span>
+    <span class="status">
       <span class="dot" :class="status"></span>
-      <span>{{ statusLabel }}</span>
-    </div>
-    <div class="count"><strong>{{ count }}</strong> vehicles</div>
+      {{ statusLabel }}
+    </span>
   </div>
 </template>
 
 <style scoped>
-.card {
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   background: rgba(20, 22, 28, 0.85);
   color: #f3f4f6;
-  padding: 14px 18px;
-  border-radius: 10px;
+  padding: 8px 14px;
+  border-radius: 999px;
   font-family: system-ui, sans-serif;
+  font-size: 13px;
+  white-space: nowrap;
   backdrop-filter: blur(6px);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
 }
 
-h1 {
-  font-size: 18px;
-  font-weight: 600;
-  margin-bottom: 8px;
+.mark {
+  font-size: 15px;
+}
+
+.count strong {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.sep {
+  color: #6b7280;
 }
 
 .status {
   display: flex;
   align-items: center;
-  gap: 7px;
-  font-size: 13px;
+  gap: 6px;
   color: #cbd5e1;
 }
 
 .dot {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: #9ca3af;
 }
@@ -65,19 +78,5 @@ h1 {
 }
 .dot.closed {
   background: #ef4444; /* red */
-}
-
-.count {
-  font-size: 22px;
-  margin-top: 6px;
-}
-.count strong {
-  font-size: 26px;
-}
-
-.region {
-  font-size: 12px;
-  color: #94a3b8;
-  margin-top: 2px;
 }
 </style>

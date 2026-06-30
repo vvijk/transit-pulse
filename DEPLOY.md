@@ -40,9 +40,14 @@ it. Verify with `dig +short your.domain` before continuing.
 2. Add your SSH public key during creation so you can log in.
 3. Note the public IPv4 address; point your domain's A record at it (step 1).
 
-> Heads-up: this app loads the **whole national** GTFS static dataset into memory.
-> If RAM is tight on the smallest plan, size up one step or watch memory after
-> first boot (`docker stats`).
+> Heads-up — resources:
+>
+> - **RAM:** the app loads the national agency/routes/trips tables into memory (a
+>   few hundred MB). The much larger `stop_times` lives in **SQLite on disk**, not
+>   RAM, so memory stays modest — but watch it after first boot with `docker stats`
+>   and size up a step if the smallest plan is tight.
+> - **Disk:** the data volume needs **~1.7 GB free** — the ~749 MB GTFS zip plus
+>   the ~880 MB `stops.db` built from it on first boot.
 
 ---
 
@@ -98,14 +103,26 @@ nano .env        # fill in DOMAIN, ACME_EMAIL, and both TRAFIKLAB_ keys
 docker compose up -d --build
 ```
 
-On **first boot** the backend downloads the ~749 MB static dataset into a volume —
-that takes a few minutes. Watch it:
+> The image is built **on the VPS**, so the native `better-sqlite3` binary matches
+> the box automatically. This only needs thought if you ever build the image
+> *elsewhere* and push it — then build for the server's CPU arch
+> (e.g. `docker buildx build --platform linux/amd64`).
+
+On **first boot** the backend does two one-time steps into the data volume before
+it starts serving:
+
+1. downloads the ~749 MB GTFS static dataset (a few minutes), then
+2. builds `stops.db` (~880 MB) from it for the stop-list feature (~1 min).
+
+The server only accepts connections once **both** finish, so expect Caddy to
+return 502 for a few minutes on the very first deploy — it's not broken. Watch it:
 
 ```sh
 docker compose logs -f backend
 ```
 
-Once you see "static loaded: …" and Caddy has a cert, open `https://your.domain`.
+You'll see "static loaded: …" then "built data/stops.db in …s". Once that's done
+and Caddy has a cert, open `https://your.domain`.
 
 ---
 
@@ -116,9 +133,12 @@ git pull
 docker compose up -d --build      # rebuilds changed images, keeps the volumes
 ```
 
-The GTFS dataset and TLS certs live in named volumes, so they survive rebuilds.
-To force a fresh static dataset, remove the volume:
-`docker compose down && docker volume rm transit-pulse_gtfs-data`.
+The GTFS dataset, the built `stops.db`, and TLS certs live in named volumes, so
+they survive rebuilds. To force a fresh static dataset, remove the volume:
+`docker compose down && docker volume rm transit-pulse_gtfs-data`. That clears
+**both** the zip and `stops.db`; the next boot re-downloads and rebuilds them (the
+slow first-boot steps run again). Note a new schedule won't pick itself up
+otherwise — `stops.db` is only rebuilt when it's absent.
 
 ---
 
@@ -131,3 +151,10 @@ To force a fresh static dataset, remove the volume:
 - **WebSocket won't connect** → the browser console shows the URL it tried; it
   should be `wss://your.domain/ws`. If it's `ws://localhost`, the build didn't run
   in production mode.
+- **Clicking a vehicle shows no stops** → the `stops.db` build likely failed,
+  usually from low disk. Check the backend logs for the "built data/stops.db …"
+  line; if it's missing, free space (~1.7 GB needed) and restart. The build is
+  atomic, so an aborted run leaves no half-DB — it just rebuilds on next boot.
+- **Backend crashes on boot with a `better-sqlite3` / native module error** →
+  the image was built for a different CPU architecture than the VPS. Rebuild on
+  the box (`docker compose up -d --build`) or with the right `--platform`.

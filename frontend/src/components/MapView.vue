@@ -3,11 +3,17 @@ import { ref, onMounted, onUnmounted, watch } from 'vue'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { addVehicleLayer, setVehicles, onVehicleClick } from '../map/vehicleLayer'
+import { addStopsLayer, setStops } from '../map/stopsLayer'
 import { setTargets, frame } from '../map/animator'
-import type { Vehicle } from '../types'
+import type { Vehicle, TripStop } from '../types'
 
 // Data comes in from the parent (App.vue) — this component only renders it.
-const props = defineProps<{ vehicles: Vehicle[]; center: [number, number] }>()
+const props = defineProps<{
+  vehicles: Vehicle[]
+  center: [number, number]
+  stops: TripStop[] // stops for the selected vehicle's trip ([] = none)
+  selectedId: string | null // the clicked vehicle, drawn larger + ringed
+}>()
 
 // Click flows back up to the parent, which decides what "selected" means.
 const emit = defineEmits<{ select: [id: string] }>()
@@ -22,10 +28,19 @@ let map: maplibregl.Map | null = null
 let mapLoaded = false
 let rafId = 0
 
-// Runs ~60×/sec: draw the interpolated positions for this instant.
+// Runs ~60×/sec: draw the interpolated positions for this instant, marking the
+// selected vehicle so it renders larger + ringed.
 function animate(now: number) {
-  if (map) setVehicles(map, frame(now))
+  if (map) setVehicles(map, frame(now), props.selectedId)
   rafId = requestAnimationFrame(animate)
+}
+
+// (Re-)add all our sources + layers. Called on first load and again after a
+// theme switch, since setStyle() wipes them. Re-applies the current stops too.
+async function setupLayers() {
+  await addVehicleLayer(map!)
+  addStopsLayer(map!)
+  setStops(map!, props.stops)
 }
 
 onMounted(() => {
@@ -40,8 +55,10 @@ onMounted(() => {
   map.addControl(new maplibregl.NavigationControl(), 'top-right')
 
   // Sources/layers can only be added after the style's 'load' event fires.
-  map.on('load', () => {
-    addVehicleLayer(map!)
+  // addVehicleLayer is async (it rasterises the mode glyphs on first use), so
+  // wait for the layers before wiring clicks or starting the render loop.
+  map.on('load', async () => {
+    await setupLayers()
     onVehicleClick(map!, (id) => emit('select', id))
     mapLoaded = true
     setTargets(props.vehicles) // seed positions
@@ -58,6 +75,14 @@ watch(
   },
 )
 
+// Selection changed → redraw (or clear) the trip's stops.
+watch(
+  () => props.stops,
+  (s) => {
+    if (mapLoaded && map) setStops(map, s)
+  },
+)
+
 // City changed → smoothly fly the map to the new region's center.
 watch(
   () => props.center,
@@ -68,8 +93,8 @@ function toggleTheme() {
   if (!map) return
   isDark.value = !isDark.value
   map.setStyle(isDark.value ? DARK_STYLE : LIGHT_STYLE)
-  // setStyle removes our source + layer, so re-add them once the new style loads.
-  map.once('style.load', () => addVehicleLayer(map!))
+  // setStyle removes our sources + layers, so re-add them once the new style loads.
+  map.once('style.load', () => setupLayers())
 }
 
 onUnmounted(() => {
@@ -93,8 +118,8 @@ onUnmounted(() => {
 
 .theme-toggle {
   position: absolute;
-  bottom: 30px;
-  right: 10px;
+  bottom: 16px;
+  right: 16px;
   z-index: 10;
   width: 38px;
   height: 38px;

@@ -4,6 +4,7 @@
 import { WebSocketServer } from 'ws'
 import { WS_PORT, DEFAULT_OPERATOR, OPERATOR_CODES } from './config.ts'
 import { subscribe, unsubscribe } from './feedManager.ts'
+import { getTripStops } from './static/stopsDb.ts'
 
 export function startServer(): void {
   const wss = new WebSocketServer({ port: WS_PORT })
@@ -20,6 +21,28 @@ export function startServer(): void {
 
     console.log(`client connected → ${operator}`)
     subscribe(ws, operator)
+
+    // Clients can ask for a trip's full stop list (on vehicle click). This is
+    // request/response over the same socket — separate from the position stream.
+    ws.on('message', (data) => {
+      let msg: unknown
+      try {
+        msg = JSON.parse(data.toString())
+      } catch {
+        return // ignore malformed frames
+      }
+      if (
+        typeof msg === 'object' &&
+        msg !== null &&
+        (msg as { type?: unknown }).type === 'getStops'
+      ) {
+        const tripId = (msg as { tripId?: unknown }).tripId
+        if (typeof tripId !== 'string') return
+        const stops = getTripStops(tripId)
+        ws.send(JSON.stringify({ type: 'stops', tripId, stops }))
+      }
+    })
+
     ws.on('close', () => unsubscribe(ws))
   })
 }

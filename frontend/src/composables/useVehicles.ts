@@ -3,7 +3,7 @@
 // and automatically retries (with exponential backoff) if the link drops.
 
 import { ref, watch, onUnmounted, type Ref } from 'vue'
-import type { Vehicle } from '../types'
+import type { Vehicle, TripStop } from '../types'
 
 export type ConnectionStatus = 'connecting' | 'open' | 'closed'
 
@@ -25,10 +25,13 @@ const MAX_BACKOFF_MS = 15000 // ceiling so we don't back off forever
 export function useVehicles(operator: Ref<string>) {
   const vehicles = ref<Vehicle[]>([])
   const status = ref<ConnectionStatus>('connecting')
+  // Stops for the currently selected vehicle's trip (filled on demand).
+  const stops = ref<TripStop[]>([])
 
   let ws: WebSocket | null = null
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   let attempt = 0 // consecutive failures since the last successful open
+  let stopsTripId: string | null = null // which trip `stops` is for, or awaiting
 
   // Drop the current socket without triggering a reconnect. Detaching the
   // handlers first means its 'close' won't flip our status or schedule a retry.
@@ -61,10 +64,16 @@ export function useVehicles(operator: Ref<string>) {
     sock.onopen = () => {
       attempt = 0 // a clean connection resets the backoff
       status.value = 'open'
+      // Re-request the open selection's stops so it survives a reconnect.
+      if (stopsTripId) sock.send(JSON.stringify({ type: 'getStops', tripId: stopsTripId }))
     }
     sock.onmessage = (event) => {
       const msg = JSON.parse(event.data)
       if (msg.type === 'vehicles') vehicles.value = msg.vehicles
+      // Ignore a stale reply if the selection moved on while it was in flight.
+      else if (msg.type === 'stops' && msg.tripId === stopsTripId) {
+        stops.value = msg.stops
+      }
     }
     sock.onerror = () => console.error('WebSocket error — is the backend reachable?')
     sock.onclose = () => {
@@ -74,9 +83,23 @@ export function useVehicles(operator: Ref<string>) {
     }
   }
 
-  // Switching region: clear the old buses and reset backoff, then reconnect.
+  // Ask the backend for a trip's stop list (or clear, with a null tripId).
+  // The matching reply lands in `stops` via onmessage above.
+  function requestStops(tripId: string | null) {
+    stopsTripId = tripId
+    if (!tripId) {
+      stops.value = []
+      return
+    }
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'getStops', tripId }))
+    }
+  }
+
+  // Switching region: clear the old buses + selection and reset backoff.
   function switchOperator() {
     vehicles.value = []
+    requestStops(null)
     attempt = 0
     connect()
   }
@@ -85,5 +108,5 @@ export function useVehicles(operator: Ref<string>) {
   watch(operator, switchOperator)
   onUnmounted(teardown)
 
-  return { vehicles, status }
+  return { vehicles, status, stops, requestStops }
 }

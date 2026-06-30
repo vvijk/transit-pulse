@@ -7,11 +7,12 @@
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
-    "fetch-once": "tsx src/fetchOnce.ts",
     "static:download": "tsx src/static/download.ts",
-    "static:inspect": "tsx src/static/inspect.ts"
+    "static:build-db": "tsx src/static/buildStopsDb.ts"
   },
   "dependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "better-sqlite3": "^12.11.1",
     "csv-parse": "^7.0.0",
     "gtfs-realtime-bindings": "^2.0.0",
     "node-stream-zip": "^1.15.0",

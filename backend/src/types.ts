@@ -1,5 +1,16 @@
 // Shared vehicle types.
 
+// Transit mode, bucketed from GTFS route_type (standard + extended ranges).
+// 'other' is the catch-all when route_type is missing or unrecognised.
+export type VehicleMode =
+  | 'bus'
+  | 'rail'
+  | 'tram'
+  | 'metro'
+  | 'ferry'
+  | 'cablecar'
+  | 'other'
+
 // What the feed alone gives us (position + the static join keys).
 export type RawVehicle = {
   id: string
@@ -17,4 +28,15 @@ export type Vehicle = RawVehicle & {
   routeName: string | null
   destination: string | null
   operator: string | null
+  mode: VehicleMode // bus/rail/tram/… derived from the route's route_type
+}
+
+// One scheduled stop on a trip, from the static GTFS stops + stop_times join.
+export type TripStop = {
+  seq: number // stop_sequence — the order along the trip
+  name: string // stop_name
+  lat: number
+  lon: number
+  departure: string | null // scheduled departure, "HH:MM:SS" (may exceed 24h)
+  headsign: string | null // per-stop headsign, when the feed provides one
 }

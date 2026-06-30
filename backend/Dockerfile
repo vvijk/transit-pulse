@@ -1,5 +1,7 @@
 # Backend: Node WS server + GTFS-RT poller. Run with `tsx` (no build step).
-FROM node:22-alpine
+# Debian-slim (glibc), not alpine: better-sqlite3 ships glibc prebuilt binaries,
+# so `npm ci` installs them directly with no native compile/toolchain.
+FROM node:22-slim
 
 WORKDIR /app
 

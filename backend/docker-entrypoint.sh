@@ -9,5 +9,8 @@ if [ ! -f /app/data/sweden.zip ]; then
   npm run static:download
 fi
 
+# On first boot the app also builds data/stops.db (~880 MB) from the zip — a
+# one-time step logged at startup. Together with the zip the data volume needs
+# ~1.7 GB free.
 echo "Starting Transit Pulse backend…"
 exec npm run start
