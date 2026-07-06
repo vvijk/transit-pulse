@@ -4,15 +4,17 @@
 // subscribers only.
 
 import type { WebSocket } from 'ws'
-import { POLL_MS } from './config.ts'
-import { fetchVehicles } from './feed.ts'
+import { POLL_MS, DELAY_POLL_MS } from './config.ts'
+import { fetchVehicles, fetchTripProgress } from './feed.ts'
 import { lookup } from './static/staticData.ts'
-import type { Vehicle } from './types.ts'
+import type { TripProgress, Vehicle } from './types.ts'
 
 type Feed = {
   vehicles: Map<string, Vehicle>
+  progress: Map<string, TripProgress> // tripId → delay + next stop, from TripUpdates
   subscribers: Set<WebSocket>
   timer: ReturnType<typeof setInterval>
+  delayTimer: ReturnType<typeof setInterval>
 }
 
 const feeds = new Map<string, Feed>()
@@ -31,7 +33,13 @@ async function poll(operator: string, feed: Feed): Promise<void> {
     // Rebuild from scratch each poll so vehicles that went offline disappear.
     feed.vehicles.clear()
     for (const v of raw) {
-      feed.vehicles.set(v.id, { ...v, ...lookup(v.tripId, v.routeId) })
+      const progress = v.tripId != null ? feed.progress.get(v.tripId) : undefined
+      feed.vehicles.set(v.id, {
+        ...v,
+        ...lookup(v.tripId, v.routeId),
+        delay: progress?.delay ?? null,
+        nextStopSeq: progress?.nextStopSeq ?? null,
+      })
     }
     const message = snapshot(operator, feed)
     for (const ws of feed.subscribers) {
@@ -42,17 +50,30 @@ async function poll(operator: string, feed: Feed): Promise<void> {
   }
 }
 
+// Refresh the trips' delay + next-stop info. No broadcast of its own — the next
+// vehicle poll (≤ POLL_MS away) folds the fresh data into its snapshot.
+async function pollDelays(operator: string, feed: Feed): Promise<void> {
+  try {
+    feed.progress = await fetchTripProgress(operator)
+  } catch (err) {
+    console.error(`delay poll ${operator} failed:`, (err as Error).message)
+  }
+}
+
 /** Attach a client to an operator, starting that operator's poller if needed. */
 export function subscribe(ws: WebSocket, operator: string): void {
   let feed = feeds.get(operator)
   if (!feed) {
     feed = {
       vehicles: new Map(),
+      progress: new Map(),
       subscribers: new Set(),
       timer: setInterval(() => poll(operator, feed!), POLL_MS),
+      delayTimer: setInterval(() => pollDelays(operator, feed!), DELAY_POLL_MS),
     }
     feeds.set(operator, feed)
     poll(operator, feed) // fetch immediately, don't wait POLL_MS
+    pollDelays(operator, feed) // ditto; lands in the next snapshot
     console.log(`▶ started polling ${operator}`)
   }
   feed.subscribers.add(ws)
@@ -65,6 +86,7 @@ export function unsubscribe(ws: WebSocket): void {
   for (const [operator, feed] of feeds) {
     if (feed.subscribers.delete(ws) && feed.subscribers.size === 0) {
       clearInterval(feed.timer)
+      clearInterval(feed.delayTimer)
       feeds.delete(operator)
       console.log(`⏹ stopped polling ${operator} (no subscribers)`)
     }

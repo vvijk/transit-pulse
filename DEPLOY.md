@@ -140,6 +140,26 @@ they survive rebuilds. To force a fresh static dataset, remove the volume:
 slow first-boot steps run again). Note a new schedule won't pick itself up
 otherwise — `stops.db` is only rebuilt when it's absent.
 
+### Refresh the schedule weekly (recommended)
+
+The realtime feeds reference trips by ID, and **Trafiklab rotates trip IDs when
+it publishes a new schedule**. As the static dataset ages, more and more
+vehicles stop matching it: they lose their line number, delay colour (grey
+pins), and stop list. Measured in practice: after ~1 week, roughly half the
+realtime trips in a small region no longer matched a week-old dataset.
+
+Automate the volume wipe from the section above with a weekly cron job on the
+VPS (`crontab -e`), scheduled at night since the site serves 502s for a few
+minutes while the ~749 MB re-download + `stops.db` rebuild run:
+
+```cron
+# Mondays 03:30 — refresh the GTFS static dataset (site briefly down)
+30 3 * * 1 cd /root/transit-pulse && docker compose down && docker volume rm transit-pulse_gtfs-data && docker compose up -d --build >> /var/log/transit-pulse-refresh.log 2>&1
+```
+
+Adjust the path if you cloned the repo elsewhere; the volume name is prefixed
+with the compose project (directory) name.
+
 ---
 
 ## Troubleshooting
@@ -148,6 +168,10 @@ otherwise — `stops.db` is only rebuilt when it's absent.
   yet, or ports 80/443 blocked. Check `dig +short your.domain` and `ufw status`.
 - **Map loads but no buses** → check `docker compose logs -f backend` for feed
   errors; confirm `TRAFIKLAB_KEY` is valid.
+- **Lots of grey pins / vehicles missing their line number and stop list** →
+  the static dataset is stale (Trafiklab rotated the trip IDs). Refresh it —
+  see "Refresh the schedule weekly" above. (Some grey is normal: not every
+  operator publishes delay data for every vehicle.)
 - **WebSocket won't connect** → the browser console shows the URL it tried; it
   should be `wss://your.domain/ws`. If it's `ws://localhost`, the build didn't run
   in production mode.

@@ -3,7 +3,7 @@ import { ref, onMounted, onUnmounted, watch } from 'vue'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { addVehicleLayer, setVehicles, onVehicleClick } from '../map/vehicleLayer'
-import { addStopsLayer, setStops } from '../map/stopsLayer'
+import { addStopsLayer, setStops, onStopHover } from '../map/stopsLayer'
 import { setTargets, frame } from '../map/animator'
 import type { Vehicle, TripStop } from '../types'
 
@@ -60,6 +60,7 @@ onMounted(() => {
   map.on('load', async () => {
     await setupLayers()
     onVehicleClick(map!, (id) => emit('select', id))
+    onStopHover(map!)
     mapLoaded = true
     setTargets(props.vehicles) // seed positions
     rafId = requestAnimationFrame(animate) // start the render loop

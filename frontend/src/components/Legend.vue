@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // A static "how to read the map" card. No props — it just explains the
 // visual encoding used by vehicleLayer.ts: the badge's tail points the heading,
-// the icon shows the mode, and the colour shows speed.
+// the icon shows the mode, and the colour shows delay.
 // The gradient stops below mirror the `icon-color` interpolation there, so if
-// you retune the speed colours, update both.
+// you retune the delay colours, update both.
 import type { VehicleMode } from '../types'
 import { modeSvg, MODE_LABELS } from '../map/modeIcons'
 
@@ -45,14 +45,18 @@ const KEY_MODES: VehicleMode[] = ['bus', 'rail', 'tram', 'metro', 'ferry', 'othe
       </div>
     </div>
 
-    <!-- Speed colour scale -->
+    <!-- Delay colour scale -->
     <div class="item">
       <div class="text full">
-        <strong>Colour shows speed</strong>
+        <strong>Colour shows delay</strong>
         <div class="bar"></div>
         <div class="scale">
-          <span>Stopped</span>
-          <span>Fast</span>
+          <span>Early</span>
+          <span class="on-time">On time</span>
+          <span>10+ min late</span>
+        </div>
+        <div class="mode-note">
+          <span class="no-data-dot"></span> Grey = no delay data for that trip.
         </div>
       </div>
     </div>
@@ -145,21 +149,37 @@ const KEY_MODES: VehicleMode[] = ['bus', 'rail', 'tram', 'metro', 'ferry', 'othe
   height: 8px;
   border-radius: 4px;
   margin: 7px 0 4px;
-  /* Mirrors the speed→colour stops (0, 20, 45, 80 km/h) on a 0–80 scale. */
+  /* Mirrors the delay→colour stops (-300, 0, 240, 600 s) on a -5…+10 min scale. */
   background: linear-gradient(
     to right,
     #3b82f6 0%,
-    #22c55e 25%,
-    #eab308 56%,
+    #22c55e 33%,
+    #eab308 60%,
     #ef4444 100%
   );
 }
 
 .scale {
+  position: relative;
   display: flex;
   justify-content: space-between;
   font-size: 11px;
   color: #94a3b8;
+}
+/* Pin "On time" under the gradient's green stop (33%), not the midpoint. */
+.scale .on-time {
+  position: absolute;
+  left: 33%;
+  transform: translateX(-50%);
+}
+
+.no-data-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #64748b;
+  vertical-align: -1px;
 }
 
 .tip {

@@ -2,8 +2,9 @@
 // vehicle's trip, drawn as a connecting line plus a dot (and label) per stop.
 // One source holds both geometries; layers filter by $type.
 
+import { Popup } from 'maplibre-gl'
 import type { Map as MapLibreMap, GeoJSONSource } from 'maplibre-gl'
-import type { FeatureCollection } from 'geojson'
+import type { FeatureCollection, Point } from 'geojson'
 import type { TripStop } from '../types'
 
 const SOURCE_ID = 'trip-stops'
@@ -32,7 +33,13 @@ function toFeatureCollection(stops: TripStop[]): FeatureCollection {
         type: 'Feature' as const,
         geometry: { type: 'Point' as const, coordinates: [s.lon, s.lat] },
         // Endpoints (origin/destination) are drawn larger and always labelled.
-        properties: { name: s.name, endpoint: i === 0 || i === last },
+        // departure feeds the hover tooltip (most intermediate labels are
+        // thinned out by collision detection, so hover is how you read them).
+        properties: {
+          name: s.name,
+          departure: s.departure,
+          endpoint: i === 0 || i === last,
+        },
       })),
     ],
   }
@@ -126,4 +133,44 @@ export function addStopsLayer(map: MapLibreMap): void {
 export function setStops(map: MapLibreMap, stops: TripStop[]): void {
   const source = map.getSource(SOURCE_ID) as GeoJSONSource | undefined
   source?.setData(toFeatureCollection(stops))
+}
+
+/**
+ * Show a tooltip with the stop's name (+ scheduled departure) while hovering
+ * its dot. Call once, after the first addStopsLayer — the handlers are bound
+ * to the layer *id*, so they survive setStyle/re-add cycles.
+ */
+export function onStopHover(map: MapLibreMap): void {
+  const popup = new Popup({
+    closeButton: false,
+    closeOnClick: false,
+    className: 'stop-tip',
+    offset: 10,
+  })
+
+  // mousemove (not mouseenter) so the tooltip follows onto the next dot when
+  // two stops are close enough that the pointer never leaves the layer.
+  map.on('mousemove', DOT_ID, (e) => {
+    const feature = e.features?.[0]
+    if (!feature) return
+    const { name, departure } = feature.properties as {
+      name: string
+      departure: string | null
+    }
+
+    // Built as DOM (not HTML strings) so stop names can't inject markup.
+    const el = document.createElement('div')
+    const title = el.appendChild(document.createElement('strong'))
+    title.textContent = name
+    if (departure) {
+      const time = el.appendChild(document.createElement('span'))
+      time.className = 'stop-tip-time'
+      time.textContent = departure.slice(0, 5) // "HH:MM:SS" → "HH:MM"
+    }
+
+    const [lng, lat] = (feature.geometry as Point).coordinates
+    popup.setLngLat([lng, lat]).setDOMContent(el).addTo(map)
+  })
+
+  map.on('mouseleave', DOT_ID, () => popup.remove())
 }

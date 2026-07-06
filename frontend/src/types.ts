@@ -24,6 +24,8 @@ export type Vehicle = {
   destination: string | null // headsign (often null in SE feeds)
   operator: string | null // agency name
   mode: VehicleMode // bus/rail/tram/… — drives which icon is drawn
+  delay: number | null // seconds late (negative = early); null = no delay data
+  nextStopSeq: number | null // stop_sequence the vehicle will serve next; null = no data
 }
 
 // One scheduled stop on a trip — mirrors the backend's TripStop.

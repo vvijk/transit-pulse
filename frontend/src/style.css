@@ -8,3 +8,37 @@ html, body, #app {
   width: 100%;
   height: 100%;
 }
+
+/* Stop-hover tooltip (see stopsLayer.ts) — matches the dark overlay cards. */
+.stop-tip .maplibregl-popup-content {
+  background: rgba(20, 22, 28, 0.92);
+  color: #f3f4f6;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-family: system-ui, sans-serif;
+  font-size: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  pointer-events: none; /* never steal the hover from the dot beneath */
+}
+.stop-tip .stop-tip-time {
+  margin-left: 8px;
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+}
+/* The little arrow, re-tinted for each anchor side MapLibre may pick. */
+.stop-tip.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.stop-tip.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.stop-tip.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+  border-top-color: rgba(20, 22, 28, 0.92);
+}
+.stop-tip.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.stop-tip.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.stop-tip.maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+  border-bottom-color: rgba(20, 22, 28, 0.92);
+}
+.stop-tip.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: rgba(20, 22, 28, 0.92);
+}
+.stop-tip.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: rgba(20, 22, 28, 0.92);
+}

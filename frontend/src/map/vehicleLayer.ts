@@ -2,7 +2,7 @@
 // Pure rendering logic — knows nothing about Vue, WebSockets, or where data comes from.
 //
 // Each vehicle is drawn as two stacked symbols on the same source:
-//   1. a rounded "pin" badge, tinted by speed, whose pointed tail rotates to
+//   1. a rounded "pin" badge, tinted by delay, whose pointed tail rotates to
 //      show heading  (SDF, so icon-color can tint it per-vehicle);
 //   2. an upright white Lucide glyph on top showing the transit mode.
 
@@ -24,16 +24,23 @@ const PIN_ID = 'vehicle-pin'
 // Drawn at 2× and registered with pixelRatio:2 so icons stay crisp on retina.
 const DPR = 2
 
-// Speed → colour ramp, shared by the pin tint and the Legend gradient.
-// Blue (stopped) → green → amber → red (fast). km/h.
-const SPEED_COLOR: ExpressionSpecification = [
-  'interpolate',
-  ['linear'],
-  ['coalesce', ['get', 'speed'], 0],
-  0, '#3b82f6',
-  20, '#22c55e',
-  45, '#eab308',
-  80, '#ef4444',
+// Delay → colour ramp, mirrored by the Legend gradient. Seconds, positive =
+// late: blue (early) → green (on time) → amber → red (10+ min late).
+// A vehicle with no TripUpdate has no `delay` property at all (see
+// toFeatureCollection) and falls through to slate grey — "no data" ≠ "on time".
+const DELAY_COLOR: ExpressionSpecification = [
+  'case',
+  ['has', 'delay'],
+  [
+    'interpolate',
+    ['linear'],
+    ['get', 'delay'],
+    -300, '#3b82f6',
+    0, '#22c55e',
+    240, '#eab308',
+    600, '#ef4444',
+  ],
+  '#64748b',
 ]
 
 // Icon-size curve over zoom, shared by both layers so the glyph stays centred in
@@ -49,7 +56,7 @@ const ICON_SIZE_SEL: ExpressionSpecification = [
   16, ['case', ['get', 'selected'], 1.785, 1.05],
 ]
 
-const HIGHLIGHT = '#f472b6' // pink — distinct from the speed ramp and stop colours
+const HIGHLIGHT = '#f472b6' // pink — distinct from the delay ramp and stop colours
 
 /** Turn our Vehicle list into the GeoJSON shape MapLibre wants to draw. */
 function toFeatureCollection(
@@ -64,9 +71,11 @@ function toFeatureCollection(
       properties: {
         id: v.id,
         bearing: v.bearing,
-        speed: v.speed,
         mode: v.mode,
         selected: v.id === selectedId,
+        // Omitted (not null) when unknown, so the layer's ['has', 'delay']
+        // check can tell "no data" apart from a genuine 0-second delay.
+        ...(v.delay != null && { delay: v.delay }),
       },
     })),
   }
@@ -187,7 +196,7 @@ export async function addVehicleLayer(map: MapLibreMap): Promise<void> {
     },
   })
 
-  // Bottom: the speed-tinted badge, tail rotated to the vehicle's heading.
+  // Bottom: the delay-tinted badge, tail rotated to the vehicle's heading.
   map.addLayer({
     id: PIN_LAYER_ID,
     type: 'symbol',
@@ -203,7 +212,7 @@ export async function addVehicleLayer(map: MapLibreMap): Promise<void> {
       'icon-ignore-placement': true,
     },
     paint: {
-      'icon-color': SPEED_COLOR,
+      'icon-color': DELAY_COLOR,
     },
   })
 

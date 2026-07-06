@@ -33,9 +33,21 @@ function stockholmSecondsOfDay(ms: number): number {
   return (get('hour') % 24) * 3600 + get('minute') * 60 + get('second')
 }
 
-// Index of the next stop: the first one whose departure is still in the future.
-// -1 once every stop's time has passed (trip finished, or schedule unknown).
+// Whether the next-stop highlight comes from the realtime feed (true) or is
+// guessed from the timetable (false) — the badge says which, so the card
+// never presents a schedule-based guess as live fact.
+const nextIsLive = computed(() => props.vehicle.nextStopSeq != null)
+
+// Index of the stop the vehicle will serve next. Preferred source: the
+// TripUpdates feed's stop_sequence — where the bus *actually* is, immune to
+// delays. Matched with ≥ because operators occasionally skip sequence numbers.
+// Fallback (no TripUpdate): the first stop whose *scheduled* departure is still
+// in the future — which runs ahead of a late bus, hence the badge caveat.
+// -1 once the trip is finished (or the schedule is unknown).
 const nextIndex = computed(() => {
+  const seq = props.vehicle.nextStopSeq
+  if (seq != null) return props.stops.findIndex((s) => s.seq >= seq)
+
   const nowSec = stockholmSecondsOfDay(now.value)
   return props.stops.findIndex((s) => {
     const sec = toSeconds(s.departure)
@@ -84,6 +96,16 @@ const destination = computed(() => short(clean(props.stops.at(-1)?.name)))
 // Trim seconds off a GTFS "HH:MM:SS" time → "HH:MM".
 const hhmm = (t: string | null): string | null => (t ? t.slice(0, 5) : null)
 
+// Delay in seconds → "4 min late" / "2 min early" / "On time" (within a
+// minute either way). null = the trip has no TripUpdate → shown as "—".
+const delayText = computed(() => {
+  const d = props.vehicle.delay
+  if (d == null) return null
+  if (Math.abs(d) < 60) return 'On time'
+  const min = Math.round(Math.abs(d) / 60)
+  return `${min} min ${d > 0 ? 'late' : 'early'}`
+})
+
 // Every field we know about, as [label, value] pairs. null = unknown → shown as "—".
 // SE feeds often leave route_long_name and the headsign blank, so we fall back to
 // the trip's first/last stops (which is what those names mean anyway).
@@ -97,6 +119,7 @@ const rows = computed<[string, string | null][]>(() => {
     ['Vehicle ID', v.id],
     ['Mode', MODE_LABELS[v.mode]],
     ['Line', v.line],
+    ['Delay', delayText.value],
     ['Route name', clean(v.routeName) ?? endpoints],
     ['Origin', origin.value],
     ['Destination', destination.value ?? clean(v.destination)],
@@ -134,7 +157,15 @@ const rows = computed<[string, string | null][]>(() => {
           :class="stopClass(i)"
         >
           <span class="stop-name">{{ stop.name }}</span>
-          <span v-if="stopClass(i).next" class="next-badge">Next</span>
+          <span
+            v-if="stopClass(i).next"
+            class="next-badge"
+            :title="nextIsLive
+              ? 'Live: reported by the vehicle'
+              : 'Estimated from the timetable — no realtime data for this trip'"
+          >
+            {{ nextIsLive ? 'Next' : 'Next?' }}
+          </span>
           <span v-if="hhmm(stop.departure)" class="stop-time">
             {{ hhmm(stop.departure) }}
           </span>
