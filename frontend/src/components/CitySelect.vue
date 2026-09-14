@@ -1,35 +1,39 @@
 <script setup lang="ts">
 import { OPERATORS } from '../operators'
-
-// modelValue + update:modelValue is what makes `v-model` work on a component.
 defineProps<{ modelValue: string }>()
 const emit = defineEmits<{ 'update:modelValue': [string] }>()
-
-function onChange(e: Event) {
-  emit('update:modelValue', (e.target as HTMLSelectElement).value)
-}
 </script>
-
 <template>
-  <select class="city" :value="modelValue" @change="onChange">
+  <select
+    class="city"
+    :value="modelValue"
+    @change="
+      emit('update:modelValue', ($event.target as HTMLSelectElement).value)
+    "
+  >
     <option v-for="op in OPERATORS" :key="op.code" :value="op.code">
       {{ op.name }}
     </option>
   </select>
 </template>
-
 <style scoped>
 .city {
   width: 100%;
-  padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  background: rgba(20, 22, 28, 0.85);
-  color: #f3f4f6;
-  font-family: system-ui, sans-serif;
-  font-size: 14px;
-  backdrop-filter: blur(6px);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 15px;
   cursor: pointer;
+  padding: 5px 0;
+  min-height: 34px;
+}
+.city option {
+  background: var(--paper);
+}
+@media (max-width: 700px) {
+  .city {
+    font-size: 14px;
+    min-height: 44px;
+  }
 }
 </style>

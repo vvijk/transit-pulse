@@ -10,6 +10,7 @@ import { lookup } from './static/staticData.ts'
 import type { TripProgress, Vehicle } from './types.ts'
 
 type Feed = {
+  updatedAt: number | null
   vehicles: Map<string, Vehicle>
   progress: Map<string, TripProgress> // tripId → delay + next stop, from TripUpdates
   subscribers: Set<WebSocket>
@@ -23,6 +24,7 @@ function snapshot(operator: string, feed: Feed): string {
   return JSON.stringify({
     type: 'vehicles',
     operator,
+    updatedAt: feed.updatedAt,
     vehicles: [...feed.vehicles.values()],
   })
 }
@@ -41,6 +43,7 @@ async function poll(operator: string, feed: Feed): Promise<void> {
         nextStopSeq: progress?.nextStopSeq ?? null,
       })
     }
+    feed.updatedAt = Date.now()
     const message = snapshot(operator, feed)
     for (const ws of feed.subscribers) {
       if (ws.readyState === ws.OPEN) ws.send(message)
@@ -65,6 +68,7 @@ export function subscribe(ws: WebSocket, operator: string): void {
   let feed = feeds.get(operator)
   if (!feed) {
     feed = {
+      updatedAt: null,
       vehicles: new Map(),
       progress: new Map(),
       subscribers: new Set(),
@@ -78,7 +82,7 @@ export function subscribe(ws: WebSocket, operator: string): void {
   }
   feed.subscribers.add(ws)
   // If we already have data, send it right away so the map isn't empty.
-  if (feed.vehicles.size) ws.send(snapshot(operator, feed))
+  if (feed.updatedAt !== null) ws.send(snapshot(operator, feed))
 }
 
 /** Detach a client; stop polling an operator once nobody's watching it. */

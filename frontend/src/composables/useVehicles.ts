@@ -25,6 +25,7 @@ const MAX_BACKOFF_MS = 15000 // ceiling so we don't back off forever
 export function useVehicles(operator: Ref<string>) {
   const vehicles = ref<Vehicle[]>([])
   const status = ref<ConnectionStatus>('connecting')
+  const lastUpdatedAt = ref<number | null>(null)
   // Stops for the currently selected vehicle's trip (filled on demand).
   const stops = ref<TripStop[]>([])
 
@@ -65,17 +66,23 @@ export function useVehicles(operator: Ref<string>) {
       attempt = 0 // a clean connection resets the backoff
       status.value = 'open'
       // Re-request the open selection's stops so it survives a reconnect.
-      if (stopsTripId) sock.send(JSON.stringify({ type: 'getStops', tripId: stopsTripId }))
+      if (stopsTripId)
+        sock.send(JSON.stringify({ type: 'getStops', tripId: stopsTripId }))
     }
     sock.onmessage = (event) => {
       const msg = JSON.parse(event.data)
-      if (msg.type === 'vehicles') vehicles.value = msg.vehicles
+      if (msg.type === 'vehicles') {
+        vehicles.value = msg.vehicles
+        lastUpdatedAt.value =
+          typeof msg.updatedAt === 'number' ? msg.updatedAt : Date.now()
+      }
       // Ignore a stale reply if the selection moved on while it was in flight.
       else if (msg.type === 'stops' && msg.tripId === stopsTripId) {
         stops.value = msg.stops
       }
     }
-    sock.onerror = () => console.error('WebSocket error — is the backend reachable?')
+    sock.onerror = () =>
+      console.error('WebSocket error — is the backend reachable?')
     sock.onclose = () => {
       // Only reached for genuine drops: teardown() nulls this handler first.
       status.value = 'closed'
@@ -86,6 +93,7 @@ export function useVehicles(operator: Ref<string>) {
   // Ask the backend for a trip's stop list (or clear, with a null tripId).
   // The matching reply lands in `stops` via onmessage above.
   function requestStops(tripId: string | null) {
+    if (tripId !== stopsTripId) stops.value = []
     stopsTripId = tripId
     if (!tripId) {
       stops.value = []
@@ -99,6 +107,7 @@ export function useVehicles(operator: Ref<string>) {
   // Switching region: clear the old buses + selection and reset backoff.
   function switchOperator() {
     vehicles.value = []
+    lastUpdatedAt.value = null
     requestStops(null)
     attempt = 0
     connect()
@@ -108,5 +117,5 @@ export function useVehicles(operator: Ref<string>) {
   watch(operator, switchOperator)
   onUnmounted(teardown)
 
-  return { vehicles, status, stops, requestStops }
+  return { vehicles, status, stops, requestStops, lastUpdatedAt }
 }

@@ -20,6 +20,7 @@ const PIN_LAYER_ID = 'vehicles' // the clickable badge layer
 const MODE_LAYER_ID = 'vehicles-mode' // the glyph drawn on top
 const HIGHLIGHT_LAYER_ID = 'vehicles-highlight' // ring around the selected vehicle
 const PIN_ID = 'vehicle-pin'
+const MODE_IMAGE_PREFIX = 'vehicle-mode-'
 
 // Drawn at 2× and registered with pixelRatio:2 so icons stay crisp on retina.
 const DPR = 2
@@ -35,12 +36,12 @@ const DELAY_COLOR: ExpressionSpecification = [
     'interpolate',
     ['linear'],
     ['get', 'delay'],
-    -300, '#3b82f6',
-    0, '#22c55e',
-    240, '#eab308',
-    600, '#ef4444',
+    -300, '#648ca3',
+    0, '#4f8558',
+    240, '#c19a40',
+    600, '#b55b45',
   ],
-  '#64748b',
+  '#879084',
 ]
 
 // Icon-size curve over zoom, shared by both layers so the glyph stays centred in
@@ -56,7 +57,7 @@ const ICON_SIZE_SEL: ExpressionSpecification = [
   16, ['case', ['get', 'selected'], 1.785, 1.05],
 ]
 
-const HIGHLIGHT = '#f472b6' // pink — distinct from the delay ramp and stop colours
+const HIGHLIGHT = '#293b31' // forest ink — selection outline
 
 /** Turn our Vehicle list into the GeoJSON shape MapLibre wants to draw. */
 function toFeatureCollection(
@@ -163,7 +164,8 @@ function registerImages(map: MapLibreMap, glyphs: Map<string, ImageData>): void 
     map.addImage(PIN_ID, makePinImage(), { sdf: true, pixelRatio: DPR })
   }
   for (const [mode, data] of glyphs) {
-    if (!map.hasImage(mode)) map.addImage(mode, data, { pixelRatio: DPR })
+    const imageId = `${MODE_IMAGE_PREFIX}${mode}`
+    if (!map.hasImage(imageId)) map.addImage(imageId, data, { pixelRatio: DPR })
   }
 }
 
@@ -181,7 +183,7 @@ export async function addVehicleLayer(map: MapLibreMap): Promise<void> {
     data: { type: 'FeatureCollection', features: [] },
   })
 
-  // Under everything: a pink ring around the selected vehicle, so it's easy to
+  // Under everything: an ink ring around the selected vehicle, so it's easy to
   // pick out regardless of its speed colour. Only the selected feature matches.
   map.addLayer({
     id: HIGHLIGHT_LAYER_ID,
@@ -190,7 +192,7 @@ export async function addVehicleLayer(map: MapLibreMap): Promise<void> {
     filter: ['==', ['get', 'selected'], true],
     paint: {
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 16, 14, 26],
-      'circle-color': 'rgba(244, 114, 182, 0.22)',
+      'circle-color': 'rgba(41, 59, 49, 0.15)',
       'circle-stroke-color': HIGHLIGHT,
       'circle-stroke-width': 2.5,
     },
@@ -223,7 +225,7 @@ export async function addVehicleLayer(map: MapLibreMap): Promise<void> {
     type: 'symbol',
     source: SOURCE_ID,
     layout: {
-      'icon-image': ['coalesce', ['get', 'mode'], 'other'],
+      'icon-image': ['concat', MODE_IMAGE_PREFIX, ['coalesce', ['get', 'mode'], 'other']],
       'icon-size': ICON_SIZE_SEL,
       'icon-allow-overlap': true,
       'icon-ignore-placement': true,

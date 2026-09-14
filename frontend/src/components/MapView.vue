@@ -2,137 +2,143 @@
 import { ref, onMounted, onUnmounted, watch } from 'vue'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { addVehicleLayer, setVehicles, onVehicleClick } from '../map/vehicleLayer'
+import {
+  addVehicleLayer,
+  setVehicles,
+  onVehicleClick,
+} from '../map/vehicleLayer'
 import { addStopsLayer, setStops, onStopHover } from '../map/stopsLayer'
+import { applyAtlasStyle } from '../map/atlasStyle'
 import { setTargets, frame } from '../map/animator'
 import type { Vehicle, TripStop } from '../types'
 
-// Data comes in from the parent (App.vue) — this component only renders it.
 const props = defineProps<{
   vehicles: Vehicle[]
   center: [number, number]
-  stops: TripStop[] // stops for the selected vehicle's trip ([] = none)
-  selectedId: string | null // the clicked vehicle, drawn larger + ringed
+  stops: TripStop[]
+  selectedId: string | null
 }>()
-
-// Click flows back up to the parent, which decides what "selected" means.
 const emit = defineEmits<{ select: [id: string] }>()
-
-const DARK_STYLE = 'https://tiles.openfreemap.org/styles/dark'
-const LIGHT_STYLE = 'https://tiles.openfreemap.org/styles/liberty'
-const isDark = ref(true) // start in dark mode
-
-// A reference to the <div> below. Vue fills this in once the element exists.
 const mapContainer = ref<HTMLDivElement | null>(null)
+const mapError = ref(false)
 let map: maplibregl.Map | null = null
 let mapLoaded = false
+let disposed = false
 let rafId = 0
+let resizeObserver: ResizeObserver | null = null
+let lastFrame = 0
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
-// Runs ~60×/sec: draw the interpolated positions for this instant, marking the
-// selected vehicle so it renders larger + ringed.
+// Limit GeoJSON work to 30 fps; movement still interpolates between live snapshots.
 function animate(now: number) {
-  if (map) setVehicles(map, frame(now), props.selectedId)
+  if (map && now - lastFrame >= 33) {
+    setVehicles(
+      map,
+      reducedMotion.matches ? props.vehicles : frame(now),
+      props.selectedId,
+    )
+    lastFrame = now
+  }
   rafId = requestAnimationFrame(animate)
 }
-
-// (Re-)add all our sources + layers. Called on first load and again after a
-// theme switch, since setStyle() wipes them. Re-applies the current stops too.
-async function setupLayers() {
-  await addVehicleLayer(map!)
-  addStopsLayer(map!)
-  setStops(map!, props.stops)
+function resetView() {
+  map?.flyTo({
+    center: props.center,
+    zoom: 10,
+    duration: reducedMotion.matches ? 0 : 1200,
+  })
 }
+defineExpose({ resetView })
 
 onMounted(() => {
   map = new maplibregl.Map({
-    container: mapContainer.value!,                          // where to draw
-    style: isDark.value ? DARK_STYLE : LIGHT_STYLE,          // free basemap, no key
-    center: props.center, // [lng, lat] of the initial region
+    container: mapContainer.value!,
+    style: 'https://tiles.openfreemap.org/styles/liberty',
+    center: props.center,
     zoom: 10,
   })
-
-  // Built-in zoom (+/-) and compass buttons — no need to build our own.
   map.addControl(new maplibregl.NavigationControl(), 'top-right')
-
-  // Sources/layers can only be added after the style's 'load' event fires.
-  // addVehicleLayer is async (it rasterises the mode glyphs on first use), so
-  // wait for the layers before wiring clicks or starting the render loop.
-  map.on('load', async () => {
-    await setupLayers()
-    onVehicleClick(map!, (id) => emit('select', id))
-    onStopHover(map!)
-    mapLoaded = true
-    setTargets(props.vehicles) // seed positions
-    rafId = requestAnimationFrame(animate) // start the render loop
+  map.once('style.load', () => {
+    if (map) applyAtlasStyle(map)
   })
+  map.on('error', () => {
+    if (!mapLoaded) mapError.value = true
+  })
+  map.on('load', async () => {
+    const currentMap = map!
+    await addVehicleLayer(currentMap)
+    if (disposed) return
+    addStopsLayer(currentMap)
+    setStops(currentMap, props.stops)
+    onVehicleClick(currentMap, (id) => emit('select', id))
+    onStopHover(currentMap)
+    mapLoaded = true
+    mapError.value = false
+    setTargets(props.vehicles)
+    rafId = requestAnimationFrame(animate)
+  })
+  resizeObserver = new ResizeObserver(() => map?.resize())
+  resizeObserver.observe(mapContainer.value!)
 })
-
-// New snapshot → set new glide targets. The animation loop does the drawing,
-// so we don't call setVehicles directly here anymore.
 watch(
   () => props.vehicles,
   (list) => {
     if (mapLoaded) setTargets(list)
   },
 )
-
-// Selection changed → redraw (or clear) the trip's stops.
 watch(
   () => props.stops,
-  (s) => {
-    if (mapLoaded && map) setStops(map, s)
+  (stops) => {
+    if (mapLoaded && map) setStops(map, stops)
   },
 )
-
-// City changed → smoothly fly the map to the new region's center.
+watch(() => props.center, resetView)
 watch(
-  () => props.center,
-  (c) => map?.flyTo({ center: c, zoom: 10, duration: 1500 }),
+  () => props.selectedId,
+  (id) => {
+    const v = props.vehicles.find((v) => v.id === id)
+    if (v && map && !map.getBounds().contains([v.lng, v.lat])) {
+      map.flyTo({
+        center: [v.lng, v.lat],
+        duration: reducedMotion.matches ? 0 : 900,
+      })
+    }
+  },
 )
-
-function toggleTheme() {
-  if (!map) return
-  isDark.value = !isDark.value
-  map.setStyle(isDark.value ? DARK_STYLE : LIGHT_STYLE)
-  // setStyle removes our sources + layers, so re-add them once the new style loads.
-  map.once('style.load', () => setupLayers())
-}
-
 onUnmounted(() => {
-  cancelAnimationFrame(rafId) // stop the loop
-  map?.remove() // clean up the WebGL context when the component goes away
+  disposed = true
+  cancelAnimationFrame(rafId)
+  resizeObserver?.disconnect()
+  map?.remove()
+  map = null
+  setTargets([])
 })
 </script>
-
 <template>
   <div ref="mapContainer" class="map"></div>
-  <button class="theme-toggle" :title="isDark ? 'Switch to light' : 'Switch to dark'" @click="toggleTheme">
-    {{ isDark ? '☀️' : '🌙' }}
-  </button>
+  <div v-if="mapError" class="map-error" role="status">
+    The basemap could not load. Check your connection and refresh to try again.
+  </div>
 </template>
-
 <style scoped>
 .map {
   width: 100%;
-  height: 100vh;
-}
-
-.theme-toggle {
+  height: 100%;
   position: absolute;
-  bottom: 16px;
-  right: 16px;
-  z-index: 10;
-  width: 38px;
-  height: 38px;
-  border: none;
-  border-radius: 8px;
-  background: rgba(20, 22, 28, 0.85);
-  backdrop-filter: blur(6px);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-  font-size: 18px;
-  cursor: pointer;
+  inset: 0;
 }
-.theme-toggle:hover {
-  background: rgba(40, 44, 54, 0.9);
+.map-error {
+  position: absolute;
+  top: 160px;
+  left: 18px;
+  right: 18px;
+  max-width: 360px;
+  padding: 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+  z-index: 2;
 }
 </style>

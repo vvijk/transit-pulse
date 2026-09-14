@@ -7,121 +7,206 @@ import CitySelect from './components/CitySelect.vue'
 import Legend from './components/Legend.vue'
 import { useVehicles } from './composables/useVehicles'
 import { OPERATORS } from './operators'
+import { modeSvg, MODE_LABELS } from './map/modeIcons'
 
-// The chosen region. Changing it reconnects the socket (see useVehicles).
 const operator = ref('varm')
-const { vehicles, status, stops, requestStops } = useVehicles(operator)
-
-// Map center for the chosen region — MapView flies here when it changes.
-const center = computed<[number, number]>(() => {
-  const op = OPERATORS.find((o) => o.code === operator.value)
-  return op ? [...op.center] : [15, 62]
-})
-
-// Which bus the user clicked (just its id).
+const { vehicles, status, stops, requestStops, lastUpdatedAt } =
+  useVehicles(operator)
+const region = computed(() => OPERATORS.find((o) => o.code === operator.value)!)
+const regionName = computed(() => region.value.name.split(' (')[0])
+const center = computed<[number, number]>(() => [...region.value.center])
 const selectedId = ref<string | null>(null)
-
-// The full, *live* vehicle for that id — recomputed every time data updates.
 const selected = computed(
   () => vehicles.value.find((v) => v.id === selectedId.value) ?? null,
 )
-
-// Selecting a vehicle fetches its trip's stops; clearing it (or a vehicle with
-// no trip id) clears them.
-watch(selectedId, (id) => {
-  const v = id ? vehicles.value.find((x) => x.id === id) : null
-  requestStops(v?.tripId ?? null)
-})
-
-// Legend starts collapsed behind the "?" button to keep the map uncluttered.
 const showLegend = ref(false)
+const mapView = ref<InstanceType<typeof MapView> | null>(null)
+const visibleLines = computed(() =>
+  [...vehicles.value]
+    .sort(
+      (a, b) =>
+        Number(!a.line) - Number(!b.line) ||
+        (a.line ?? '').localeCompare(b.line ?? '', 'en', { numeric: true }),
+    )
+    .slice(0, 5),
+)
+const lineCount = computed(
+  () => new Set(vehicles.value.map((v) => v.routeId).filter(Boolean)).size,
+)
+
+watch(operator, () => {
+  selectedId.value = null
+})
+watch(
+  () => selected.value?.tripId,
+  (tripId) => requestStops(tripId ?? null),
+)
+watch(selected, (value) => {
+  if (!value) selectedId.value = null
+})
 </script>
 
 <template>
-  <MapView
-    :vehicles="vehicles"
-    :center="center"
-    :stops="stops"
-    :selected-id="selectedId"
-    @select="selectedId = $event"
-  />
+  <div class="atlas-shell">
+    <header class="masthead">
+      <a class="brand" href="/" aria-label="Transit Pulse home">
+        <svg viewBox="0 0 28 28" fill="none" aria-hidden="true">
+          <path
+            d="M2 15h6l4-10 5 19 4-9h5"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        Transit Pulse<span class="brand-period">.</span>
+      </a>
+      <span class="edition">AN ATLAS OF EVERYDAY JOURNEYS</span>
+      <StatsPanel :status="status" :last-updated-at="lastUpdatedAt" />
+    </header>
 
-  <!-- Top-left: compact status pill, with the vehicle detail card below it. -->
-  <div class="overlay overlay-tl">
-    <StatsPanel :count="vehicles.length" :status="status" />
-    <VehicleCard
-      v-if="selected"
-      :vehicle="selected"
-      :stops="stops"
-      @clear="selectedId = null"
-    />
-  </div>
+    <main class="atlas-main">
+      <aside
+        class="sidebar"
+        :class="{ 'has-selection': selected }"
+        aria-label="Explore transit"
+      >
+        <div class="introduction">
+          <p class="eyebrow">SWEDEN / IN MOTION</p>
+          <h1>A region.<br /><em>Always moving.</em></h1>
+          <p class="intro-copy">
+            A little closer to the journeys<br />that connect us.
+          </p>
+        </div>
+        <div class="region-control">
+          <label for="region">EXPLORE A REGION</label
+          ><CitySelect id="region" v-model="operator" />
+        </div>
+        <div class="region-stats">
+          <div>
+            <strong>{{ lastUpdatedAt === null ? '—' : vehicles.length }}</strong
+            ><span>vehicles in the feed</span>
+          </div>
+          <div>
+            <strong>{{ lineCount || '—' }}</strong
+            ><span>identified routes</span>
+          </div>
+        </div>
 
-  <!-- Top-right: region picker on its own. -->
-  <div class="overlay overlay-tr">
-    <CitySelect v-model="operator" />
-  </div>
+        <VehicleCard
+          v-if="selected"
+          :vehicle="selected"
+          :stops="stops"
+          @clear="selectedId = null"
+        />
+        <section v-else class="activity" aria-label="Vehicles to explore">
+          <div class="section-heading">
+            <h2>Around {{ regionName }}</h2>
+            <span class="tiny-arrow">↗</span>
+          </div>
+          <p v-if="lastUpdatedAt === null" class="empty-state">
+            {{
+              status === 'open'
+                ? 'Waiting for the first vehicle update…'
+                : 'Connecting to the regional feed…'
+            }}
+          </p>
+          <p v-else-if="!vehicles.length" class="empty-state">
+            No vehicles are being reported in this region right now.
+          </p>
+          <template v-else>
+            <p class="section-note">Pick a vehicle. Follow its journey.</p>
+            <button
+              v-for="v in visibleLines"
+              :key="v.id"
+              class="vehicle-row"
+              @click="selectedId = v.id"
+            >
+              <span class="row-mode" v-html="modeSvg(v.mode)"></span>
+              <span class="row-info"
+                ><strong>{{
+                  v.line ? `Line ${v.line}` : MODE_LABELS[v.mode]
+                }}</strong
+                ><span>{{
+                  v.destination ||
+                  v.routeName ||
+                  v.operator ||
+                  `Vehicle ${v.id}`
+                }}</span></span
+              >
+              <span
+                class="row-delay"
+                :class="{ late: v.delay != null && v.delay >= 60 }"
+                >{{
+                  v.delay == null
+                    ? '—'
+                    : Math.abs(v.delay) < 60
+                      ? 'On time'
+                      : `${v.delay > 0 ? '+' : '−'}${Math.round(Math.abs(v.delay) / 60)} min`
+                }}</span
+              >
+            </button>
+            <p class="section-note list-caption">
+              A selection of vehicles · explore more on the map
+            </p>
+          </template>
+        </section>
+        <div class="sidebar-foot">
+          An independent view of public transport.<br />Open data. Everyday
+          wonder.
+        </div>
+      </aside>
 
-  <!-- Bottom-right: legend opens above the "?" button, which sits above the
-       theme toggle (that lives in MapView). -->
-  <div v-if="showLegend" class="legend-pos">
-    <Legend />
+      <section class="map-stage" aria-label="Live public transport map">
+        <MapView
+          ref="mapView"
+          :vehicles="vehicles"
+          :center="center"
+          :stops="stops"
+          :selected-id="selectedId"
+          @select="selectedId = $event"
+        />
+        <div class="map-location">
+          <span class="eyebrow">THE REGIONAL VIEW</span>
+          <h2>{{ regionName }}</h2>
+          <span class="coordinates"
+            >{{ center[1].toFixed(2) }}° N &nbsp; {{ center[0].toFixed(2) }}°
+            E</span
+          >
+        </div>
+        <div class="map-actions">
+          <button class="paper-button" @click="mapView?.resetView()">
+            ↗ <span>View region</span></button
+          ><button
+            class="paper-button"
+            :aria-expanded="showLegend"
+            aria-controls="map-legend"
+            @click="showLegend = !showLegend"
+          >
+            {{ showLegend ? '×' : '?' }} <span>Map key</span>
+          </button>
+        </div>
+        <div v-if="showLegend" id="map-legend" class="legend-popover">
+          <Legend />
+        </div>
+        <div v-if="!selected" class="map-hint">
+          Every marker is a journey. <span>Select one to explore.</span>
+        </div>
+      </section>
+    </main>
+
+    <footer class="atlas-footer">
+      <span class="footer-source"
+        >PUBLIC TRANSPORT DATA
+        <a href="https://www.trafiklab.se/" target="_blank" rel="noreferrer"
+          >Trafiklab ↗</a
+        ></span
+      >
+      <div class="delay-key">
+        <span>Early</span><span class="delay-ramp"></span><span>Late</span
+        ><span class="unknown-key">○ No delay data</span>
+      </div>
+      <span class="footer-note">The rhythm of everyday life.</span>
+    </footer>
   </div>
-  <button
-    class="help"
-    :title="showLegend ? 'Hide legend' : 'How to read the map'"
-    @click="showLegend = !showLegend"
-  >
-    {{ showLegend ? '×' : '?' }}
-  </button>
 </template>
-
-<style scoped>
-.overlay {
-  position: absolute;
-  z-index: 10;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-}
-.overlay-tl {
-  top: 16px;
-  left: 16px;
-}
-.overlay-tr {
-  top: 16px;
-  right: 16px;
-  align-items: flex-end;
-}
-
-/* Collapsible legend, anchored above the "?" button. */
-.legend-pos {
-  position: absolute;
-  bottom: 108px;
-  right: 16px;
-  z-index: 10;
-}
-
-.help {
-  position: absolute;
-  bottom: 62px; /* directly above the theme toggle (bottom: 16px, 38px tall) */
-  right: 16px;
-  z-index: 10;
-  width: 38px;
-  height: 38px;
-  border: none;
-  border-radius: 8px;
-  background: rgba(20, 22, 28, 0.85);
-  backdrop-filter: blur(6px);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-  color: #f3f4f6;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1;
-  cursor: pointer;
-}
-.help:hover {
-  background: rgba(40, 44, 54, 0.9);
-}
-</style>

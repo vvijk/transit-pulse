@@ -134,21 +134,45 @@ const rows = computed<[string, string | null][]>(() => {
   ]
 })
 </script>
-
 <template>
-  <div class="card">
-    <button class="close" @click="emit('clear')" aria-label="Close">×</button>
-    <div class="card-title">{{ title }}</div>
-    <div v-for="[label, value] in rows" :key="label" class="row">
-      <span>{{ label }}</span>
-      <strong :class="{ muted: value === null }" :title="value ?? ''">
-        {{ value ?? '—' }}
-      </strong>
+  <section class="vehicle-card" aria-label="Selected journey">
+    <div class="selection-label">
+      <span class="eyebrow">FOLLOW THE JOURNEY</span
+      ><button
+        class="close"
+        @click="emit('clear')"
+        aria-label="Close selected journey"
+      >
+        ×
+      </button>
     </div>
-
-    <!-- Full ordered stop list for the trip (scrolls if long). -->
+    <div class="journey-title">
+      <span class="line-badge">{{ vehicle.line || '—' }}</span>
+      <div>
+        <h2>{{ title }}</h2>
+        <span>{{ vehicle.operator || MODE_LABELS[vehicle.mode] }}</span>
+      </div>
+    </div>
+    <p class="journey-endpoints">
+      {{ origin || 'Origin unavailable' }} <span>→</span>
+      {{
+        destination || clean(vehicle.destination) || 'Destination unavailable'
+      }}
+    </p>
+    <div class="journey-status">
+      <span :class="{ late: vehicle.delay != null && vehicle.delay >= 60 }">{{
+        delayText || 'Delay unavailable'
+      }}</span
+      ><span>{{
+        vehicle.speed == null
+          ? 'Speed unavailable'
+          : `${Math.round(vehicle.speed)} km/h`
+      }}</span>
+    </div>
     <div v-if="stops.length" class="stops">
-      <div class="stops-title">Stops</div>
+      <div class="stops-title">
+        <span>Along the way</span><span>{{ stops.length }} stops</span>
+      </div>
       <ol ref="listEl" class="stops-list">
         <li
           v-for="(stop, i) in stops"
@@ -156,148 +180,224 @@ const rows = computed<[string, string | null][]>(() => {
           class="stop"
           :class="stopClass(i)"
         >
-          <span class="stop-name">{{ stop.name }}</span>
-          <span
-            v-if="stopClass(i).next"
-            class="next-badge"
-            :title="nextIsLive
-              ? 'Live: reported by the vehicle'
-              : 'Estimated from the timetable — no realtime data for this trip'"
-          >
-            {{ nextIsLive ? 'Next' : 'Next?' }}
-          </span>
-          <span v-if="hhmm(stop.departure)" class="stop-time">
-            {{ hhmm(stop.departure) }}
-          </span>
+          <span class="stop-marker" aria-hidden="true"></span>
+          <div class="stop-name">
+            {{ stop.name
+            }}<span v-if="stopClass(i).next" class="next-badge">{{
+              nextIsLive
+                ? 'Next stop · live estimate'
+                : 'Next stop · timetable estimate'
+            }}</span>
+          </div>
+          <time class="stop-time">{{ hhmm(stop.departure) }}</time>
         </li>
       </ol>
+      <p class="schedule-note">Times shown are scheduled departures.</p>
     </div>
-  </div>
+    <p v-else class="no-stops">No stop list available yet for this journey.</p>
+    <details class="details">
+      <summary>Vehicle details</summary>
+      <dl>
+        <div v-for="[label, value] in rows" :key="label">
+          <dt>{{ label }}</dt>
+          <dd>{{ value ?? '—' }}</dd>
+        </div>
+      </dl>
+    </details>
+  </section>
 </template>
-
 <style scoped>
-.card {
-  position: relative;
-  background: rgba(20, 22, 28, 0.85);
-  color: #f3f4f6;
-  padding: 14px 18px;
-  border-radius: 10px;
-  font-family: system-ui, sans-serif;
-  backdrop-filter: blur(6px);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
-  width: 280px;
-}
-
-.card-title {
-  font-size: 15px;
-  font-weight: 600;
-  margin-bottom: 8px;
-}
-
-.row {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  font-size: 13px;
-  color: #94a3b8;
-  padding: 3px 0;
-}
-.row span {
-  flex-shrink: 0; /* keep the label intact… */
-}
-.row strong {
-  color: #f3f4f6;
-  font-weight: 600;
-  text-align: right;
-  /* …and clip an over-long value to one line; full text shows on hover (title). */
+.vehicle-card {
+  border-top: 1px solid var(--line);
+  padding-top: 17px;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
-.row strong.muted {
-  color: #6b7280;
+.selection-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
-
-.stops {
-  margin-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  padding-top: 8px;
+.close {
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--muted);
+}
+.close:hover {
+  background: #e8ecdf;
+}
+.journey-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 17px 0;
+}
+.line-badge {
+  padding: 10px 12px;
+  border-radius: 3px;
+  background: var(--green);
+  color: var(--paper);
+  font-size: 18px;
+  font-weight: 500;
+}
+.journey-title h2 {
+  font: 24px var(--serif);
+  margin-bottom: 3px;
+}
+.journey-title div > span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.journey-endpoints {
+  font: 18px/1.5 var(--serif);
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+.journey-endpoints > span {
+  color: var(--muted);
+  margin: 0 3px;
+}
+.journey-status {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--muted);
+}
+.journey-status > span:first-child {
+  color: var(--green);
+}
+.journey-status .late {
+  color: #a76829 !important;
 }
 .stops-title {
+  display: flex;
+  justify-content: space-between;
   font-size: 12px;
-  font-weight: 600;
-  color: #94a3b8;
-  margin-bottom: 6px;
+  margin: 20px 0 18px;
+}
+.stops-title > span:last-child {
+  font-size: 10px;
+  color: var(--muted);
 }
 .stops-list {
   list-style: none;
-  margin: 0;
-  padding: 0;
-  max-height: 220px;
+  max-height: 240px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  padding-right: 6px;
+  scrollbar-color: #c3caba transparent;
 }
 .stop {
+  position: relative;
   display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: #cbd5e1;
-  padding: 3px 0 3px 10px;
-  margin-left: 3px;
-  /* A subtle connecting line down the left, like a route diagram. */
-  border-left: 2px solid rgba(56, 189, 248, 0.5);
+  align-items: flex-start;
+  gap: 11px;
+  min-height: 46px;
+  font-size: 11px;
+  padding-bottom: 17px;
+}
+.stop:not(:last-child):before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 6px;
+  bottom: 0;
+  width: 1px;
+  background: var(--line);
+}
+.stop-marker {
+  position: relative;
+  flex-shrink: 0;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid #879084;
+  background: var(--paper);
+  border-radius: 50%;
+  margin-top: 3px;
 }
 .stop-name {
-  word-break: break-word;
+  flex: 1;
+  line-height: 1.5;
 }
 .stop-time {
-  margin-left: auto;
-  flex-shrink: 0;
-  color: #64748b;
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
 }
-
-/* Stops the vehicle has already departed: dimmed. */
-.stop.passed {
-  opacity: 0.4;
+.passed {
+  color: var(--muted);
 }
-/* The upcoming stop: bright, bold, with a stronger accent rail + tint. */
-.stop.next {
-  color: #f8fafc;
+.next .stop-marker {
+  background: var(--green);
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px #46684d19;
+}
+.next .stop-name {
   font-weight: 600;
-  border-left-color: #38bdf8;
-  border-left-width: 3px;
-  padding-left: 9px; /* compensate the +1px border so text stays aligned */
-  background: rgba(56, 189, 248, 0.12);
-}
-.stop.next .stop-time {
-  color: #bae6fd;
 }
 .next-badge {
-  flex-shrink: 0;
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: #0f172a;
-  background: #38bdf8;
-  border-radius: 4px;
-  padding: 1px 5px;
+  display: block;
+  color: var(--green);
+  font-size: 9px;
+  font-weight: 400;
+  margin-top: 4px;
 }
-
-.close {
-  position: absolute;
-  top: 6px;
-  right: 8px;
-  background: none;
-  border: none;
-  color: #94a3b8;
-  font-size: 18px;
-  line-height: 1;
+.schedule-note {
+  font-size: 9px;
+  color: var(--muted);
+  margin: 7px 0 14px;
+}
+.no-stops {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+  margin: 20px 0;
+}
+.details {
+  border-top: 1px solid var(--line);
+  padding: 13px 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+.details summary {
   cursor: pointer;
 }
-.close:hover {
-  color: #f3f4f6;
+.details dl {
+  margin-top: 12px;
+}
+.details dl > div {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  gap: 9px;
+  padding: 5px 0;
+  font-size: 10px;
+}
+.details dd {
+  color: var(--ink);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  .close {
+    width: 38px;
+    height: 38px;
+  }
+  .details summary {
+    min-height: 36px;
+    padding-block: 10px;
+  }
+  .stops-list {
+    max-height: 190px;
+  }
 }
 </style>

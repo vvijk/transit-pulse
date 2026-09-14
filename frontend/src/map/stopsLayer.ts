@@ -12,7 +12,7 @@ const LINE_ID = 'trip-stops-line'
 const DOT_ID = 'trip-stops-dot'
 const LABEL_ID = 'trip-stops-label'
 
-const ACCENT = '#38bdf8' // sky-400 — distinct from the speed ramp on the vehicles
+const ACCENT = '#56735b' // sky-400 — distinct from the speed ramp on the vehicles
 
 /** Build line + point features from the ordered stops. Empty in → empty out. */
 function toFeatureCollection(stops: TripStop[]): FeatureCollection {
@@ -119,8 +119,8 @@ export function addStopsLayer(map: MapLibreMap): void {
         'text-optional': true,
       },
       paint: {
-        'text-color': '#e2e8f0',
-        'text-halo-color': '#0f172a',
+        'text-color': '#293b31',
+        'text-halo-color': '#f7f5ef',
         'text-halo-width': 1.4,
       },
       minzoom: 9,

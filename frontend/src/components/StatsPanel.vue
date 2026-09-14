@@ -1,82 +1,90 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, onUnmounted } from 'vue'
 import type { ConnectionStatus } from '../composables/useVehicles'
-
 const props = defineProps<{
-  count: number
   status: ConnectionStatus
+  lastUpdatedAt: number | null
 }>()
-
-// computed() = a value derived from other reactive state; recalculates on change.
-const statusLabel = computed(() => {
-  if (props.status === 'open') return 'Live'
-  if (props.status === 'connecting') return 'Connecting…'
-  return 'Disconnected'
+const now = ref(Date.now())
+const clock = setInterval(() => {
+  now.value = Date.now()
+}, 1000)
+onUnmounted(() => clearInterval(clock))
+const age = computed(() =>
+  props.lastUpdatedAt == null
+    ? null
+    : Math.max(0, Math.floor((now.value - props.lastUpdatedAt) / 1000)),
+)
+const live = computed(
+  () => props.status === 'open' && age.value != null && age.value < 15,
+)
+const label = computed(() => {
+  if (props.status !== 'open')
+    return props.status === 'connecting' ? 'Connecting' : 'Reconnecting'
+  if (age.value == null) return 'Awaiting feed'
+  return live.value ? 'Live transport' : 'Feed delayed'
+})
+const detail = computed(() => {
+  if (age.value == null) return 'Waiting for an update'
+  if (age.value < 2) return 'Feed received just now'
+  if (age.value < 60) return `Feed received ${age.value}s ago`
+  return `Feed received ${Math.floor(age.value / 60)}m ago`
 })
 </script>
-
 <template>
-  <!-- A single compact pill: brand mark · vehicle count · connection status. -->
-  <div class="pill" title="Transit Pulse — live vehicle tracker">
-    <span class="mark">🚌</span>
-    <span class="count"><strong>{{ count }}</strong> vehicles</span>
-    <span class="sep">·</span>
-    <span class="status">
-      <span class="dot" :class="status"></span>
-      {{ statusLabel }}
-    </span>
+  <div class="feed-status" :class="{ live }">
+    <span class="signal" aria-hidden="true"></span>
+    <div>
+      <span class="feed-label" role="status">{{ label }}</span
+      ><span class="feed-detail">{{ detail }}</span>
+    </div>
   </div>
 </template>
-
 <style scoped>
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: rgba(20, 22, 28, 0.85);
-  color: #f3f4f6;
-  padding: 8px 14px;
-  border-radius: 999px;
-  font-family: system-ui, sans-serif;
-  font-size: 13px;
-  white-space: nowrap;
-  backdrop-filter: blur(6px);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
-}
-
-.mark {
-  font-size: 15px;
-}
-
-.count strong {
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.sep {
-  color: #6b7280;
-}
-
-.status {
+.feed-status {
   display: flex;
   align-items: center;
-  gap: 6px;
-  color: #cbd5e1;
+  gap: 11px;
+  flex-shrink: 0;
 }
-
-.dot {
-  width: 8px;
-  height: 8px;
+.signal {
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: #9ca3af;
+  background: #b79445;
+  box-shadow: 0 0 0 5px #b7944513;
 }
-.dot.open {
-  background: #22c55e; /* green */
+.live .signal {
+  background: #4f8558;
+  box-shadow: 0 0 0 5px #4f855817;
+  animation: breathe 3s ease-in-out infinite;
 }
-.dot.connecting {
-  background: #eab308; /* amber */
+.feed-label {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.2px;
 }
-.dot.closed {
-  background: #ef4444; /* red */
+.feed-detail {
+  display: block;
+  margin-top: 4px;
+  font-size: 9px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+@keyframes breathe {
+  50% {
+    box-shadow: 0 0 0 7px #4f855805;
+  }
+}
+@media (max-width: 700px) {
+  .feed-status {
+    gap: 9px;
+  }
+  .feed-label {
+    font-size: 10px;
+  }
+  .feed-detail {
+    font-size: 8px;
+  }
 }
 </style>
