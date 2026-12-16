@@ -3,6 +3,8 @@ import { computed, ref, onUnmounted } from 'vue'
 import type { ConnectionStatus } from '../composables/useVehicles'
 const props = defineProps<{
   status: ConnectionStatus
+  limited: boolean
+  hasSnapshot: boolean
   lastUpdatedAt: number | null
 }>()
 const now = ref(Date.now())
@@ -16,19 +18,21 @@ const age = computed(() =>
     : Math.max(0, Math.floor((now.value - props.lastUpdatedAt) / 1000)),
 )
 const live = computed(
-  () => props.status === 'open' && age.value != null && age.value < 15,
+  () => props.status === 'open' && !props.limited && age.value != null && age.value < 15,
 )
 const label = computed(() => {
   if (props.status !== 'open')
     return props.status === 'connecting' ? 'Connecting' : 'Reconnecting'
-  if (age.value == null) return 'Awaiting feed'
-  return live.value ? 'Live transport' : 'Feed delayed'
+  if (props.limited) return 'Updates paused'
+  if (age.value == null) return props.hasSnapshot ? 'Feed time unknown' : 'Awaiting feed'
+  return live.value ? 'Live feed' : 'Feed delayed'
 })
 const detail = computed(() => {
-  if (age.value == null) return 'Waiting for an update'
-  if (age.value < 2) return 'Feed received just now'
-  if (age.value < 60) return `Feed received ${age.value}s ago`
-  return `Feed received ${Math.floor(age.value / 60)}m ago`
+  if (props.limited) return 'Request limit reached'
+  if (age.value == null) return props.hasSnapshot ? 'No source timestamp' : 'Waiting for an update'
+  if (age.value < 2) return 'Feed updated just now'
+  if (age.value < 60) return `Feed updated ${age.value}s ago`
+  return `Feed updated ${Math.floor(age.value / 60)}m ago`
 })
 </script>
 <template>

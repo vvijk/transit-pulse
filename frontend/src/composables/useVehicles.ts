@@ -17,12 +17,13 @@ function resolveWsUrl(): string {
   if (location.protocol === 'https:') return `wss://${location.host}/ws`
   return 'ws://localhost:8080'
 }
-const WS_URL = resolveWsUrl()
 
 const BASE_BACKOFF_MS = 500 // first retry delay
 const MAX_BACKOFF_MS = 15000 // ceiling so we don't back off forever
 
-export function useVehicles(operator: Ref<string>) {
+export function useVehicles(operator: Ref<string>, url = resolveWsUrl()) {
+  const hasSnapshot = ref(false)
+  const limited = ref(false)
   const vehicles = ref<Vehicle[]>([])
   const status = ref<ConnectionStatus>('connecting')
   const lastUpdatedAt = ref<number | null>(null)
@@ -31,7 +32,7 @@ export function useVehicles(operator: Ref<string>) {
 
   let ws: WebSocket | null = null
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
-  let attempt = 0 // consecutive failures since the last successful open
+  let attempt = 0 // retries since the last snapshot
   let stopsTripId: string | null = null // which trip `stops` is for, or awaiting
 
   // Drop the current socket without triggering a reconnect. Detaching the
@@ -59,11 +60,10 @@ export function useVehicles(operator: Ref<string>) {
     teardown() // clear any previous socket/timer first
     status.value = 'connecting'
 
-    const sock = new WebSocket(`${WS_URL}?operator=${operator.value}`)
+    const sock = new WebSocket(`${url}?operator=${operator.value}`)
     ws = sock
 
     sock.onopen = () => {
-      attempt = 0 // a clean connection resets the backoff
       status.value = 'open'
       // Re-request the open selection's stops so it survives a reconnect.
       if (stopsTripId)
@@ -71,10 +71,14 @@ export function useVehicles(operator: Ref<string>) {
     }
     sock.onmessage = (event) => {
       const msg = JSON.parse(event.data)
-      if (msg.type === 'vehicles') {
+      if (msg.type === 'limited') {
+        limited.value = true
+      } else if (msg.type === 'vehicles') {
+        attempt = 0
+        hasSnapshot.value = true
+        limited.value = false
         vehicles.value = msg.vehicles
-        lastUpdatedAt.value =
-          typeof msg.updatedAt === 'number' ? msg.updatedAt : Date.now()
+        lastUpdatedAt.value = msg.updatedAt ?? null
       }
       // Ignore a stale reply if the selection moved on while it was in flight.
       else if (msg.type === 'stops' && msg.tripId === stopsTripId) {
@@ -107,6 +111,8 @@ export function useVehicles(operator: Ref<string>) {
   // Switching region: clear the old buses + selection and reset backoff.
   function switchOperator() {
     vehicles.value = []
+    hasSnapshot.value = false
+    limited.value = false
     lastUpdatedAt.value = null
     requestStops(null)
     attempt = 0
@@ -117,5 +123,5 @@ export function useVehicles(operator: Ref<string>) {
   watch(operator, switchOperator)
   onUnmounted(teardown)
 
-  return { vehicles, status, stops, requestStops, lastUpdatedAt }
+  return { vehicles, status, stops, requestStops, lastUpdatedAt, limited, hasSnapshot }
 }

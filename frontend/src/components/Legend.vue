@@ -3,11 +3,9 @@ import { MODES, modeSvg, MODE_LABELS } from '../map/modeIcons'
 </script>
 <template>
   <section class="legend" aria-label="How to read the map">
-    <p class="eyebrow">A FIELD GUIDE</p>
-    <h2>Read the movement.</h2>
+    <h2>Map key</h2>
     <p>
-      Each marker is a vehicle. Its pointer shows the heading; its colour shows
-      the reported delay.
+      The pointer shows the vehicle’s heading. Colour indicates delay.
     </p>
     <div class="mode-key">
       <span v-for="mode in MODES" :key="mode"
@@ -23,8 +21,8 @@ import { MODES, modeSvg, MODE_LABELS } from '../map/modeIcons'
       unclassified.
     </p>
     <p class="note">
-      Positions glide between feed updates. The live indicator shows feed
-      freshness, not road congestion.
+      Markers move between reported positions. Lines connect stops directly
+      and may cut across streets or water.
     </p>
   </section>
 </template>

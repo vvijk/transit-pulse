@@ -15,6 +15,8 @@ export type Vehicle = {
   id: string
   lat: number
   lng: number
+  reportedAt: number | null // position timestamp in milliseconds
+  serviceDate: string | null // GTFS start_date (YYYYMMDD)
   bearing: number
   speed: number | null // km/h
   tripId: string | null // static-data join key, shown in the vehicle card

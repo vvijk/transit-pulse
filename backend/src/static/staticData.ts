@@ -5,7 +5,7 @@ import { parse } from 'csv-parse'
 import StreamZip from 'node-stream-zip'
 import type { VehicleMode } from '../types.ts'
 
-const ZIP_PATH = 'data/sweden.zip'
+import { scheduleDir } from './paths.ts'
 
 type Route = {
   shortName: string
@@ -92,8 +92,8 @@ async function forEachRow(
 }
 
 /** Read agency/routes/trips from the downloaded zip into the maps above. */
-export async function loadStaticData(): Promise<void> {
-  const zip = new StreamZip.async({ file: ZIP_PATH })
+export async function loadStaticData(dir = scheduleDir): Promise<void> {
+  const zip = new StreamZip.async({ file: `${dir}/sweden.zip` })
 
   await forEachRow(zip, 'agency.txt', (r) => {
     agencies.set(r.agency_id, r.agency_name)
@@ -111,6 +111,7 @@ export async function loadStaticData(): Promise<void> {
   })
 
   await zip.close()
+  if (!agencies.size || !routes.size || !trips.size) throw new Error('Empty timetable')
   console.log(
     `static loaded: ${agencies.size} agencies, ${routes.size} routes, ${trips.size} trips`,
   )

@@ -1,4 +1,3 @@
-// All the knobs in one place.
 // In local dev we read backend/.env; in a container the vars come from the real
 // environment (Docker Compose), so a missing file is expected — ignore it.
 try {
@@ -13,7 +12,21 @@ export const DELAY_POLL_MS = 30_000
 export const WS_PORT = 8080 // WebSocket port the browser connects to
 
 const KEY = process.env.TRAFIKLAB_KEY
-if (!KEY) throw new Error('TRAFIKLAB_KEY missing — set it in backend/.env')
+export function realtimeKey(): string {
+  if (!KEY || KEY.startsWith('your-')) {
+    throw new Error('Set TRAFIKLAB_KEY in the backend environment')
+  }
+  return KEY
+}
+
+function limit(name: string, fallback: number): number {
+  const value = Number(process.env[name] ?? fallback)
+  if (!Number.isSafeInteger(value) || value <= 0) throw new Error('Invalid ' + name)
+  return value
+}
+
+export const PER_MINUTE = limit('REALTIME_PER_MINUTE', 50)
+export const PER_MONTH = limit('REALTIME_PER_MONTH', 30_000)
 
 // Operators that expose a VehiclePositions feed, with friendly region names.
 export const OPERATORS = [
@@ -41,7 +54,7 @@ export const DEFAULT_OPERATOR = 'varm'
 export function vehiclePositionsUrl(operator: string): string {
   return (
     `https://opendata.samtrafiken.se/gtfs-rt-sweden/${operator}` +
-    `/VehiclePositionsSweden.pb?key=${KEY}`
+    `/VehiclePositionsSweden.pb?key=${encodeURIComponent(realtimeKey())}`
   )
 }
 
@@ -49,6 +62,6 @@ export function vehiclePositionsUrl(operator: string): string {
 export function tripUpdatesUrl(operator: string): string {
   return (
     `https://opendata.samtrafiken.se/gtfs-rt-sweden/${operator}` +
-    `/TripUpdatesSweden.pb?key=${KEY}`
+    `/TripUpdatesSweden.pb?key=${encodeURIComponent(realtimeKey())}`
   )
 }

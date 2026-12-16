@@ -16,6 +16,8 @@ export type RawVehicle = {
   id: string
   lat: number
   lng: number
+  reportedAt: number | null // position timestamp in milliseconds
+  serviceDate: string | null // GTFS start_date (YYYYMMDD)
   bearing: number
   speed: number | null // km/h; null when the operator omits it
   tripId: string | null // join key into the static dataset

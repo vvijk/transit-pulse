@@ -1,18 +1,17 @@
-// Knows how to turn the GTFS-RT feed into a list of Vehicles.
-// It does NOT know about the store, polling, or the browser.
-
 import GtfsRealtimeBindings from 'gtfs-realtime-bindings'
 import { vehiclePositionsUrl, tripUpdatesUrl } from './config.ts'
 import type { RawVehicle, TripProgress } from './types.ts'
 
-/** Fetch one operator's feed, decode it, and return the vehicles it contains. */
-export async function fetchVehicles(operator: string): Promise<RawVehicle[]> {
-  const res = await fetch(vehiclePositionsUrl(operator))
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
-
+async function readFeed(url: string, signal: AbortSignal) {
+  const res = await fetch(url, { signal })
+  if (!res.ok) throw new Error(`Trafiklab HTTP ${res.status}`)
   const buffer = new Uint8Array(await res.arrayBuffer())
-  const feed = GtfsRealtimeBindings.transit_realtime.FeedMessage.decode(buffer)
+  return GtfsRealtimeBindings.transit_realtime.FeedMessage.decode(buffer)
+}
 
+export async function fetchVehicles(operator: string, signal: AbortSignal) {
+  const feed = await readFeed(vehiclePositionsUrl(operator), signal)
+  const updatedAt = Number(feed.header.timestamp) * 1000 || null
   const result: RawVehicle[] = []
   for (const entity of feed.entity) {
     const v = entity.vehicle
@@ -24,14 +23,16 @@ export async function fetchVehicles(operator: string): Promise<RawVehicle[]> {
       id,
       lat: pos.latitude,
       lng: pos.longitude,
+      reportedAt: Number(v.timestamp) * 1000 || null,
+      serviceDate: v.trip?.startDate || null,
       bearing: pos.bearing ?? 0,
       // Feed gives m/s; convert to km/h. null if not published.
-      speed: pos.speed != null ? pos.speed * 3.6 : null,
+      speed: onWire(pos, 'speed') && pos.speed != null ? pos.speed * 3.6 : null,
       tripId: v?.trip?.tripId ?? null,
       routeId: v?.trip?.routeId ?? null,
     })
   }
-  return result
+  return { updatedAt, vehicles: result }
 }
 
 type StopTimeUpdate =
@@ -85,12 +86,9 @@ function nextStopIndex(stus: StopTimeUpdate[], nowSec: number): number {
  */
 export async function fetchTripProgress(
   operator: string,
-): Promise<Map<string, TripProgress>> {
-  const res = await fetch(tripUpdatesUrl(operator))
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
-
-  const buffer = new Uint8Array(await res.arrayBuffer())
-  const feed = GtfsRealtimeBindings.transit_realtime.FeedMessage.decode(buffer)
+  signal: AbortSignal,
+) {
+  const feed = await readFeed(tripUpdatesUrl(operator), signal)
   const nowSec = Date.now() / 1000
 
   const progress = new Map<string, TripProgress>()
@@ -112,5 +110,5 @@ export async function fetchTripProgress(
       progress.set(tripId, { delay, nextStopSeq })
     }
   }
-  return progress
+  return { progress, updatedAt: Number(feed.header.timestamp) * 1000 || Date.now() }
 }

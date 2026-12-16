@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import type { Vehicle, TripStop } from '../types'
+import { scheduledStopIndex } from '../schedule'
 import { MODE_LABELS } from '../map/modeIcons'
 
 const props = defineProps<{ vehicle: Vehicle; stops: TripStop[] }>()
@@ -13,25 +14,6 @@ onMounted(() => {
   clock = setInterval(() => (now.value = Date.now()), 15000)
 })
 onUnmounted(() => clearInterval(clock))
-
-// GTFS times are in the feed's local zone (Europe/Stockholm) and can exceed
-// 24:00:00 for trips past midnight. Compare everything as seconds-of-day.
-const toSeconds = (t: string | null): number | null => {
-  if (!t) return null
-  const [h, m, s] = t.split(':').map(Number)
-  return h * 3600 + m * 60 + (s || 0)
-}
-function stockholmSecondsOfDay(ms: number): number {
-  const p = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Europe/Stockholm',
-    hour12: false,
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).formatToParts(ms)
-  const get = (type: string) => Number(p.find((x) => x.type === type)?.value)
-  return (get('hour') % 24) * 3600 + get('minute') * 60 + get('second')
-}
 
 // Whether the next-stop highlight comes from the realtime feed (true) or is
 // guessed from the timetable (false) — the badge says which, so the card
@@ -48,11 +30,7 @@ const nextIndex = computed(() => {
   const seq = props.vehicle.nextStopSeq
   if (seq != null) return props.stops.findIndex((s) => s.seq >= seq)
 
-  const nowSec = stockholmSecondsOfDay(now.value)
-  return props.stops.findIndex((s) => {
-    const sec = toSeconds(s.departure)
-    return sec != null && sec >= nowSec
-  })
+  return scheduledStopIndex(props.stops, props.vehicle.serviceDate, now.value)
 })
 
 const stopClass = (i: number) => ({
@@ -117,6 +95,9 @@ const rows = computed<[string, string | null][]>(() => {
       : null
   return [
     ['Vehicle ID', v.id],
+    ['Position reported', v.reportedAt
+      ? new Date(v.reportedAt).toLocaleString('sv-SE', { timeZone: 'Europe/Stockholm' })
+      : null],
     ['Mode', MODE_LABELS[v.mode]],
     ['Line', v.line],
     ['Delay', delayText.value],

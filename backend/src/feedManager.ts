@@ -1,8 +1,3 @@
-// Manages one poller per *active* operator. A poller starts when the first
-// client subscribes to that operator and stops when the last one leaves.
-// Each poll fetches → enriches with static data → broadcasts to that operator's
-// subscribers only.
-
 import type { WebSocket } from 'ws'
 import { POLL_MS, DELAY_POLL_MS } from './config.ts'
 import { fetchVehicles, fetchTripProgress } from './feed.ts'
@@ -10,89 +5,102 @@ import { lookup } from './static/staticData.ts'
 import type { TripProgress, Vehicle } from './types.ts'
 
 type Feed = {
-  updatedAt: number | null
-  vehicles: Map<string, Vehicle>
-  progress: Map<string, TripProgress> // tripId → delay + next stop, from TripUpdates
   subscribers: Set<WebSocket>
-  timer: ReturnType<typeof setInterval>
-  delayTimer: ReturnType<typeof setInterval>
+  controller: AbortController
+  snapshot?: string
+  delays?: { progress: Map<string, TripProgress>; updatedAt: number }
 }
 
-const feeds = new Map<string, Feed>()
-
-function snapshot(operator: string, feed: Feed): string {
-  return JSON.stringify({
-    type: 'vehicles',
-    operator,
-    updatedAt: feed.updatedAt,
-    vehicles: [...feed.vehicles.values()],
-  })
+function send(ws: WebSocket, message: string) {
+  if (ws.readyState !== ws.OPEN) return
+  if (ws.bufferedAmount > 2_000_000) return ws.terminate()
+  ws.send(message)
 }
 
-async function poll(operator: string, feed: Feed): Promise<void> {
-  try {
-    const raw = await fetchVehicles(operator)
-    // Rebuild from scratch each poll so vehicles that went offline disappear.
-    feed.vehicles.clear()
-    for (const v of raw) {
-      const progress = v.tripId != null ? feed.progress.get(v.tripId) : undefined
-      feed.vehicles.set(v.id, {
-        ...v,
-        ...lookup(v.tripId, v.routeId),
-        delay: progress?.delay ?? null,
-        nextStopSeq: progress?.nextStopSeq ?? null,
+export function createFeedManager(reserve: () => string | null) {
+  const feeds = new Map<string, Feed>()
+
+  function start(operator: string, feed: Feed) {
+    const { signal } = feed.controller
+    function schedule(
+      kind: 'positions' | 'delays',
+      task: (signal: AbortSignal) => Promise<void>,
+    ) {
+      const interval = kind === 'positions' ? POLL_MS : DELAY_POLL_MS
+      let timer: ReturnType<typeof setTimeout>
+      let retry = interval
+      signal.addEventListener('abort', () => clearTimeout(timer), { once: true })
+
+      async function run() {
+        const started = Date.now()
+        let delay: number
+        try {
+          const limit = reserve()
+          if (limit) {
+            if (kind === 'positions') {
+              feed.snapshot = JSON.stringify({ type: 'limited', limit })
+              for (const ws of feed.subscribers) send(ws, feed.snapshot)
+            }
+            delay = limit === 'month' ? 60_000 : interval
+          } else {
+            await task(AbortSignal.any([signal, AbortSignal.timeout(10_000)]))
+            retry = interval
+            delay = Math.max(0, interval - (Date.now() - started))
+          }
+        } catch (error) {
+          if (signal.aborted) return
+          console.warn(`Feed ${operator} failed:`, (error as Error).message)
+          delay = retry = Math.min(120_000, retry * 2)
+        }
+        if (!signal.aborted) timer = setTimeout(run, delay)
+      }
+      void run()
+    }
+
+    schedule('positions', async (request) => {
+      const { vehicles, updatedAt } = await fetchVehicles(operator, request)
+      const now = Date.now()
+      const progress = feed.delays && now - feed.delays.updatedAt < 90_000
+        ? feed.delays.progress
+        : undefined
+      const current = new Map<string, Vehicle>()
+      for (const v of vehicles) {
+        const trip = v.tripId ? progress?.get(v.tripId) : undefined
+        current.set(v.id, {
+          ...v,
+          ...lookup(v.tripId, v.routeId),
+          delay: trip?.delay ?? null,
+          nextStopSeq: trip?.nextStopSeq ?? null,
+        })
+      }
+      feed.snapshot = JSON.stringify({
+        type: 'vehicles', operator, updatedAt, vehicles: [...current.values()],
       })
-    }
-    feed.updatedAt = Date.now()
-    const message = snapshot(operator, feed)
-    for (const ws of feed.subscribers) {
-      if (ws.readyState === ws.OPEN) ws.send(message)
-    }
-  } catch (err) {
-    console.error(`poll ${operator} failed:`, (err as Error).message)
-  }
-}
+      for (const ws of feed.subscribers) send(ws, feed.snapshot)
+    })
 
-// Refresh the trips' delay + next-stop info. No broadcast of its own — the next
-// vehicle poll (≤ POLL_MS away) folds the fresh data into its snapshot.
-async function pollDelays(operator: string, feed: Feed): Promise<void> {
-  try {
-    feed.progress = await fetchTripProgress(operator)
-  } catch (err) {
-    console.error(`delay poll ${operator} failed:`, (err as Error).message)
+    schedule('delays', async (request) => {
+      feed.delays = await fetchTripProgress(operator, request)
+    })
   }
-}
 
-/** Attach a client to an operator, starting that operator's poller if needed. */
-export function subscribe(ws: WebSocket, operator: string): void {
-  let feed = feeds.get(operator)
-  if (!feed) {
-    feed = {
-      updatedAt: null,
-      vehicles: new Map(),
-      progress: new Map(),
-      subscribers: new Set(),
-      timer: setInterval(() => poll(operator, feed!), POLL_MS),
-      delayTimer: setInterval(() => pollDelays(operator, feed!), DELAY_POLL_MS),
+  function subscribe(ws: WebSocket, operator: string) {
+    let feed = feeds.get(operator)
+    if (!feed) {
+      feed = { subscribers: new Set([ws]), controller: new AbortController() }
+      feeds.set(operator, feed)
+      start(operator, feed)
+    } else {
+      feed.subscribers.add(ws)
+      if (feed.snapshot) send(ws, feed.snapshot)
     }
-    feeds.set(operator, feed)
-    poll(operator, feed) // fetch immediately, don't wait POLL_MS
-    pollDelays(operator, feed) // ditto; lands in the next snapshot
-    console.log(`▶ started polling ${operator}`)
-  }
-  feed.subscribers.add(ws)
-  // If we already have data, send it right away so the map isn't empty.
-  if (feed.updatedAt !== null) ws.send(snapshot(operator, feed))
-}
-
-/** Detach a client; stop polling an operator once nobody's watching it. */
-export function unsubscribe(ws: WebSocket): void {
-  for (const [operator, feed] of feeds) {
-    if (feed.subscribers.delete(ws) && feed.subscribers.size === 0) {
-      clearInterval(feed.timer)
-      clearInterval(feed.delayTimer)
-      feeds.delete(operator)
-      console.log(`⏹ stopped polling ${operator} (no subscribers)`)
+    return () => {
+      if (feed.subscribers.delete(ws) && feed.subscribers.size === 0) {
+        feed.controller.abort()
+        feeds.delete(operator)
+      }
     }
   }
+
+  return { subscribe }
 }

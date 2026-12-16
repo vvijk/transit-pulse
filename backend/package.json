@@ -6,8 +6,10 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
+    "static:refresh": "tsx src/static/prepare.ts --refresh",
+    "test": "node --import tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "static:download": "tsx src/static/download.ts",
+    "static:download": "tsx src/static/prepare.ts",
     "static:build-db": "tsx src/static/buildStopsDb.ts"
   },
   "dependencies": {
@@ -23,5 +25,8 @@
     "@types/ws": "^8.18.1",
     "tsx": "^4.22.4",
     "typescript": "^6.0.3"
+  },
+  "allowScripts": {
+    "better-sqlite3@12.11.1": true
   }
 }

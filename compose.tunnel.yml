@@ -1,0 +1,7 @@
+# Run cloudflared on the same host and point it to http://127.0.0.1:8081.
+services:
+  web:
+    environment:
+      DOMAIN: ":80"
+    ports: !override
+      - "127.0.0.1:8081:80"

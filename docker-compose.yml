@@ -10,6 +10,8 @@ services:
     build: ./backend
     restart: unless-stopped
     environment:
+      REALTIME_PER_MINUTE: ${REALTIME_PER_MINUTE:-50}
+      REALTIME_PER_MONTH: ${REALTIME_PER_MONTH:-30000}
       TRAFIKLAB_KEY: ${TRAFIKLAB_KEY}
       TRAFIKLAB_STATIC_KEY: ${TRAFIKLAB_STATIC_KEY}
     volumes:

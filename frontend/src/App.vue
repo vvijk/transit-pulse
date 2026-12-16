@@ -10,7 +10,7 @@ import { OPERATORS } from './operators'
 import { modeSvg, MODE_LABELS } from './map/modeIcons'
 
 const operator = ref('varm')
-const { vehicles, status, stops, requestStops, lastUpdatedAt } =
+const { vehicles, status, stops, requestStops, lastUpdatedAt, limited, hasSnapshot } =
   useVehicles(operator)
 const region = computed(() => OPERATORS.find((o) => o.code === operator.value)!)
 const regionName = computed(() => region.value.name.split(' (')[0])
@@ -61,8 +61,13 @@ watch(selected, (value) => {
         </svg>
         Transit Pulse<span class="brand-period">.</span>
       </a>
-      <span class="edition">AN ATLAS OF EVERYDAY JOURNEYS</span>
-      <StatsPanel :status="status" :last-updated-at="lastUpdatedAt" />
+      <span class="edition">SWEDISH PUBLIC TRANSPORT</span>
+      <StatsPanel
+        :status="status"
+        :last-updated-at="lastUpdatedAt"
+        :limited="limited"
+        :has-snapshot="hasSnapshot"
+      />
     </header>
 
     <main class="atlas-main">
@@ -72,10 +77,9 @@ watch(selected, (value) => {
         aria-label="Explore transit"
       >
         <div class="introduction">
-          <p class="eyebrow">SWEDEN / IN MOTION</p>
-          <h1>A region.<br /><em>Always moving.</em></h1>
+          <h1>Routes and<br /><em>delays</em></h1>
           <p class="intro-copy">
-            A little closer to the journeys<br />that connect us.
+            Select a vehicle to see its stops and scheduled departure times.
           </p>
         </div>
         <div class="region-control">
@@ -84,7 +88,7 @@ watch(selected, (value) => {
         </div>
         <div class="region-stats">
           <div>
-            <strong>{{ lastUpdatedAt === null ? '—' : vehicles.length }}</strong
+            <strong>{{ hasSnapshot ? vehicles.length : '—' }}</strong
             ><span>vehicles in the feed</span>
           </div>
           <div>
@@ -104,7 +108,10 @@ watch(selected, (value) => {
             <h2>Around {{ regionName }}</h2>
             <span class="tiny-arrow">↗</span>
           </div>
-          <p v-if="lastUpdatedAt === null" class="empty-state">
+          <p v-if="limited" class="empty-state">
+            Updates are paused until the data provider’s request limit resets.
+          </p>
+          <p v-else-if="!hasSnapshot" class="empty-state">
             {{
               status === 'open'
                 ? 'Waiting for the first vehicle update…'
@@ -115,7 +122,6 @@ watch(selected, (value) => {
             No vehicles are being reported in this region right now.
           </p>
           <template v-else>
-            <p class="section-note">Pick a vehicle. Follow its journey.</p>
             <button
               v-for="v in visibleLines"
               :key="v.id"
@@ -147,13 +153,12 @@ watch(selected, (value) => {
               >
             </button>
             <p class="section-note list-caption">
-              A selection of vehicles · explore more on the map
+              Showing {{ visibleLines.length }} of {{ vehicles.length }} vehicles
             </p>
           </template>
         </section>
         <div class="sidebar-foot">
-          An independent view of public transport.<br />Open data. Everyday
-          wonder.
+          Coverage varies by operator. A grey marker means the delay is unknown.
         </div>
       </aside>
 
@@ -190,7 +195,7 @@ watch(selected, (value) => {
           <Legend />
         </div>
         <div v-if="!selected" class="map-hint">
-          Every marker is a journey. <span>Select one to explore.</span>
+          Select a marker <span>to see the stop list.</span>
         </div>
       </section>
     </main>
@@ -206,7 +211,7 @@ watch(selected, (value) => {
         <span>Early</span><span class="delay-ramp"></span><span>Late</span
         ><span class="unknown-key">○ No delay data</span>
       </div>
-      <span class="footer-note">The rhythm of everyday life.</span>
+      <span class="footer-note">Times in Europe/Stockholm</span>
     </footer>
   </div>
 </template>
