@@ -56,8 +56,7 @@ export function addStopsLayer(map: MapLibreMap): void {
     data: { type: 'FeatureCollection', features: [] },
   })
 
-  // The connecting path between consecutive stops (straight segments — we don't
-  // load the 3 GB shapes.txt geometry).
+  // Stop-to-stop segments approximate the route without loading shapes.txt.
   map.addLayer(
     {
       id: LINE_ID,

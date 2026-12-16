@@ -9,7 +9,6 @@ import type { TripStop } from '../types.ts'
 let db: Database.Database | null = null
 let getStmt: Database.Statement<[string], TripStop> | null = null
 
-/** Open the db once. Returns false (and warns once) if it hasn't been built. */
 function ensureOpen(): boolean {
   if (getStmt) return true
   if (!existsSync(DB_PATH)) {

@@ -10,5 +10,5 @@ node_modules/
 # Build output
 dist/
 
-# The big static GTFS dataset (downloaded at runtime, ~749 MB).
+# Local timetables, stop indexes and API usage
 backend/data/

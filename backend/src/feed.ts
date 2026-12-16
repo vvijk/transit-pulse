@@ -28,8 +28,8 @@ export async function fetchVehicles(operator: string, signal: AbortSignal) {
       bearing: pos.bearing ?? 0,
       // Feed gives m/s; convert to km/h. null if not published.
       speed: onWire(pos, 'speed') && pos.speed != null ? pos.speed * 3.6 : null,
-      tripId: v?.trip?.tripId ?? null,
-      routeId: v?.trip?.routeId ?? null,
+      tripId: v.trip?.tripId || null,
+      routeId: v.trip?.routeId || null,
     })
   }
   return { updatedAt, vehicles: result }
@@ -64,11 +64,8 @@ function stopTime(stu: StopTimeUpdate): number | null {
   return null
 }
 
-// Index of the stop the vehicle will serve *next*. The feeds keep ~10 min of
-// already-served stops at the front of the list (measured: 95% of trips have
-// stopTimeUpdate[0] in the past), so "next" is the first one whose predicted
-// time is still ahead of now. All in the past → the last one (trip finishing);
-// no usable times at all → the first, the best remaining guess.
+// Operators can include stops already served. Prefer the first future
+// prediction, falling back to the last timed stop or the first untimed one.
 function nextStopIndex(stus: StopTimeUpdate[], nowSec: number): number {
   let lastTimed = -1
   for (let i = 0; i < stus.length; i++) {

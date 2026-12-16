@@ -22,9 +22,11 @@ A grey marker means there's no delay estimate. Coverage depends on the operator.
 
 ## Run locally
 
-Use Node.js 22.13+ (CI runs on 22.x) or Node.js 26 with npm. Get **GTFS Sweden 3** static and realtime keys from [Trafiklab](https://www.trafiklab.se/api/gtfs-datasets/gtfs-sweden/). Allow at least 2 GB of free space for the national timetable and stop database.
+Use Node.js 22.x (22.13 or later) or 26.x with npm. Get **GTFS Sweden 3** static and realtime keys from [Trafiklab](https://www.trafiklab.se/api/gtfs-datasets/gtfs-sweden/). Allow at least 2 GB of free space for the national timetable and stop database.
 
-From the repository root, set up the backend once.
+For local development, copy only [backend/.env.example](backend/.env.example). The [root example](.env.example) is for Docker Compose. Use the [frontend example](frontend/.env.example) only if you need a different WebSocket URL. Keep both API keys out of the frontend.
+
+Start in the repository root.
 
 ```sh
 cd backend
@@ -34,7 +36,7 @@ if [ ! -f .env ]; then
 fi
 ```
 
-The copy step preserves an existing `backend/.env`. In that file, set `TRAFIKLAB_KEY` to the realtime key and `TRAFIKLAB_STATIC_KEY` to the static key. Then run these commands from `backend/`.
+In `backend/.env`, set `TRAFIKLAB_KEY` to the realtime key and `TRAFIKLAB_STATIC_KEY` to the static key. Then run these commands from `backend/`.
 
 ```sh
 npm run static:download
@@ -51,7 +53,9 @@ npm ci
 npm run dev
 ```
 
-Open the URL Vite prints, usually [localhost:5173](http://localhost:5173). Try selecting a marker in Värmland, then switch regions. Each active region uses about 22 API requests per minute, so close the tab when you're done.
+Open the URL Vite prints, usually [localhost:5173](http://localhost:5173). Try selecting a marker in Värmland, then switch regions.
+
+Each active region uses about 22 API requests per minute, so close the tab when you're done. The backend defaults to 50 requests per minute and 30,000 per month across all regions. Adjust `REALTIME_PER_MINUTE` and `REALTIME_PER_MONTH` if your quota differs.
 
 If vehicles start losing their line numbers or stop lists, run `npm run static:refresh` in `backend/` and restart the backend to load the latest timetable.
 

@@ -137,9 +137,7 @@ function rasterizeSvg(svg: string, px: number): Promise<ImageData> {
   })
 }
 
-// Pre-rasterise every mode glyph once, then reuse across map styles (theme
-// toggle wipes registered images but not this cache). A glyph that fails to
-// load is skipped rather than breaking the whole layer.
+// Rasterise each glyph once and reuse it across map instances.
 let glyphCache: Map<string, ImageData> | null = null
 
 async function loadGlyphs(): Promise<Map<string, ImageData>> {
@@ -183,8 +181,7 @@ export async function addVehicleLayer(map: MapLibreMap): Promise<void> {
     data: { type: 'FeatureCollection', features: [] },
   })
 
-  // Under everything: an ink ring around the selected vehicle, so it's easy to
-  // pick out regardless of its speed colour. Only the selected feature matches.
+  // Draw the selection ring below the delay marker.
   map.addLayer({
     id: HIGHLIGHT_LAYER_ID,
     type: 'circle',

@@ -7,11 +7,6 @@ import type { Vehicle, TripStop } from '../types'
 
 export type ConnectionStatus = 'connecting' | 'open' | 'closed'
 
-// Where to reach the backend:
-//  1. An explicit VITE_WS_URL build-time override always wins.
-//  2. Served over HTTPS (production behind Caddy) → talk wss:// to the same host
-//     on /ws, so the build is domain-agnostic (no rebuild when the domain changes).
-//  3. Otherwise local dev → the plain ws:// dev server.
 function resolveWsUrl(): string {
   if (import.meta.env.VITE_WS_URL) return import.meta.env.VITE_WS_URL
   if (location.protocol === 'https:') return `wss://${location.host}/ws`

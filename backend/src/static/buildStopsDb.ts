@@ -1,9 +1,4 @@
-// Builds data/stops.db — a SQLite database of the GTFS stops + stop_times, so a
-// vehicle's trip can be expanded to its ordered stop list on demand.
-//
-// stop_times.txt is ~810 MB (far too big to hold in memory like the other static
-// files), so we stream it straight from the zip into an indexed SQLite table and
-// query just the rows we need per click. Built once; later boots reuse the file.
+// Stream stop_times.txt into SQLite so a trip lookup only reads its own stops.
 
 import { parse } from 'csv-parse'
 import StreamZip from 'node-stream-zip'
@@ -25,10 +20,6 @@ async function forEachRow(
   for await (const row of parser) onRow(row as Record<string, string>)
 }
 
-/**
- * Build the stops database if it doesn't already exist. Idempotent: returns
- * immediately when data/stops.db is present, so it's safe to call on every boot.
- */
 export async function buildStopsDb(dir = scheduleDir): Promise<void> {
   const zipPath = `${dir}/sweden.zip`
   const dbPath = `${dir}/stops.db`

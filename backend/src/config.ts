@@ -1,13 +1,9 @@
-// In local dev we read backend/.env; in a container the vars come from the real
-// environment (Docker Compose), so a missing file is expected — ignore it.
-try {
-  process.loadEnvFile()
-} catch {
-  // no .env on disk — rely on process.env
-}
+import { existsSync } from 'node:fs'
+
+if (existsSync('.env')) process.loadEnvFile()
 
 export const POLL_MS = 3000 // how often to refetch a feed
-// TripUpdates are heavier (~1 MB for SL) and delays drift slowly, so poll gently.
+// Delay estimates change less frequently than positions.
 export const DELAY_POLL_MS = 30_000
 export const WS_PORT = 8080 // WebSocket port the browser connects to
 

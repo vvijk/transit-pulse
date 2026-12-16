@@ -22,6 +22,7 @@ type Trip = { routeId: string; headsign: string }
  * Spec: https://gtfs.org/documentation/schedule/reference/#routestxt
  */
 function routeTypeToMode(raw: string | undefined): VehicleMode {
+  if (!raw?.trim()) return 'other'
   const t = Number(raw)
   if (!Number.isFinite(t)) return 'other'
 
@@ -70,6 +71,7 @@ const trips = new Map<string, Trip>() //      trip_id    -> trip info
 
 /** What we can tell about a vehicle after the static join. */
 export type VehicleInfo = {
+  routeId: string | null
   line: string | null // route_short_name, e.g. "403"
   routeName: string | null // route_long_name, e.g. "Karlstad - Filipstad"
   destination: string | null // trip_headsign (often blank in SE feeds)
@@ -124,11 +126,12 @@ export function lookup(
 ): VehicleInfo {
   const trip = tripId ? trips.get(tripId) : undefined
   // Prefer the route the trip belongs to; fall back to the feed's route_id.
-  const resolvedRouteId = trip?.routeId ?? routeId ?? null
+  const resolvedRouteId = trip?.routeId || routeId || null
   const route = resolvedRouteId ? routes.get(resolvedRouteId) : undefined
   const operator = route ? agencies.get(route.agencyId) : undefined
 
   return {
+    routeId: resolvedRouteId,
     line: orNull(route?.shortName),
     routeName: orNull(route?.longName),
     destination: orNull(trip?.headsign),

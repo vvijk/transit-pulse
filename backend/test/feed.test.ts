@@ -26,6 +26,8 @@ test('absent speed differs from zero and source timestamps survive decoding', as
   assert.equal(updatedAt, 1700000000000)
   assert.equal(vehicles[0].reportedAt, 1699999990000)
   assert.equal(vehicles[0].serviceDate, '20231114')
+  assert.equal(vehicles[0].tripId, null)
+  assert.equal(vehicles[0].routeId, null)
   assert.equal(vehicles[0].speed, null)
   assert.equal(vehicles[1].speed, 0)
 })
